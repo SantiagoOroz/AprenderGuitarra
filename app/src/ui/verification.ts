@@ -504,12 +504,22 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
       const doneAt = item.kind === 'chord' ? WINDOW_END_S : NOTE_WINDOW_S;
       if (centre > onsetT + doneAt) {
         if (item.kind === 'chord') {
-          // A quiet window is not a strum. The "no attack" test is skipped: in a transition the old chord still rings.
-          const strum = isRealStrum(windowRms, [], gate);
+          // A quiet window is not a strum, and neither is a level that does not rise over what rang
+          // just before: the onset detector re-fires ~0.5 s into the decay of a strum, which used to be
+          // taken as the chord change (the change was judged before the player had moved). A real new
+          // strum over a still-ringing chord rises well above 1.5x (measured 5x to 170x).
+          const strum = isRealStrum(windowRms, preRms, gate);
           if (!strum.ok) {
             phase = 'waiting';
             armedAt = m.context.currentTime;
-            status.textContent = 'Eso fue muy débil o ruido. Rasguea con más fuerza.';
+            recentRms = [];
+            if (strum.reason === 'no-attack') {
+              status.textContent = item.category === 'transicion' && primerT !== null
+                ? `Sigo esperando: cambia a ${item.expected} y rasguea (sin prisa).`
+                : 'No oí un golpe nuevo (quizá rasgueaste antes de que empezara a escuchar). Rasguea otra vez.';
+            } else {
+              status.textContent = 'Eso fue muy débil o ruido. Rasguea con más fuerza.';
+            }
             return;
           }
         }
