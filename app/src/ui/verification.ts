@@ -21,7 +21,11 @@ import { getLatencyMs } from '../storage';
 import { chordDiagram } from './chordTest';
 import { el, type AppContext } from './shared';
 
+/** Ignore onsets this long after arming by the button (its click); arming by timer or voice waits less. */
 const ARM_DELAY_S = 0.8;
+const ARM_DELAY_QUIET_S = 0.15;
+/** Frames of RMS history kept (~1 s at a 1024-sample hop). */
+const RMS_HISTORY = 48;
 const PRE_S = 1.5;
 const POST_S = 2.0;
 const WINDOW_START_S = 0.15;
@@ -103,7 +107,14 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
   let armedAt = 0;
   let primerT: number | null = null;
   let onsetT = 0;
-  let recentRms: { centre: number; rms: number }[] = [];
+  /** Recent frames (every phase): level, and chroma while a chord item is up, so a capture can restart retroactively. */
+  let recentRms: { centre: number; rms: number; chroma: Float64Array | null }[] = [];
+  /** Onsets that arrived while capturing (a noise just before the real strum starts the capture too early). */
+  let laterOnsets: number[] = [];
+  /** The attack check of the current capture already ran (at WINDOW_END_S). */
+  let attackChecked = false;
+  /** The current capture is the first chord of a transition (the "before"), not the one judged. */
+  let capturingPrimer = false;
   let preRms: number[] = [];
   let windowRms: number[] = [];
   let chromaFrames: Float64Array[] = [];
@@ -292,7 +303,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
       if (phase !== 'ready') return;
       status.textContent = `Pon los dedos con calma. Empiezo a escuchar en ${left} s${voiceCheck.checked ? ' (di «listo» para empezar ya)' : ' (o pulsa «¡Listo, escuchar!»)'}.`;
       if (left <= 0) {
-        arm();
+        arm(true);
         return;
       }
       left--;
@@ -303,7 +314,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
   }
 
   /** Starts listening for the current item (only after the player says they are ready). */
-  function arm(): void {
+  function arm(byTimer = false): void {
     if (!item || phase !== 'ready') return;
     clearTimeout(countdownTimer);
     readyBtn.disabled = true;
@@ -315,13 +326,12 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     windowRms = [];
     chromaFrames = [];
     readings = [];
-    recentRms = [];
     appVerdict = null;
     appHint = null;
     const now = mic?.context.currentTime ?? 0;
     // Do not listen before the previous attempt's clip (onset + POST_S) is recorded, so they do not mix.
     const prevEnd = Math.max(0, ...pending.map((p) => p.onsetT + POST_S));
-    armedAt = Math.max(now + ARM_DELAY_S, prevEnd);
+    armedAt = Math.max(now + (byTimer ? ARM_DELAY_QUIET_S : ARM_DELAY_S), prevEnd);
     window.setTimeout(() => {
       if (phase === 'waiting') status.textContent = item?.prev && primerT === null ? `Esperando ${item.prev}…` : 'Esperando el golpe…';
     }, (armedAt - now) * 1000);
@@ -497,6 +507,16 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     }
   });
 
+  /** Starts (or restarts) the capture of the current item at onset time t (detector clock). */
+  function startCapture(t: number): void {
+    onsetT = t - getLatencyMs() / 1000;
+    // The 4 frames just before the onset (the history is kept in every phase, so this is rarely empty).
+    preRms = recentRms.filter((f) => f.centre < onsetT - 0.05).slice(-4).map((f) => f.rms);
+    windowRms = [];
+    chromaFrames = [];
+    attackChecked = false;
+  }
+
   app.whenMic((m) => {
     mic = m;
     clips = new ClipBuffer(m.sampleRate, 14);
@@ -510,55 +530,85 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
       }
     });
     m.onsets.on((t) => {
-      if (phase !== 'waiting' || !item || t < armedAt) return;
-      if (item.category === 'transicion' && primerT === null) {
-        primerT = t;
-        status.textContent = `Bien. Ahora cambia a ${item.expected} y rasguea.`;
+      if (phase === 'capturing' && !attackChecked) {
+        laterOnsets.push(t);
         return;
       }
+      if (phase !== 'waiting' || !item || t < armedAt) return;
       if (primerT !== null && t < primerT + PRIMER_GAP_S) return;
-      onsetT = t - getLatencyMs() / 1000;
-      preRms = recentRms.filter((f) => f.centre < onsetT - 0.05).map((f) => f.rms);
-      windowRms = [];
-      chromaFrames = [];
+      startCapture(t);
       readings = [];
+      laterOnsets = [];
+      capturingPrimer = item.category === 'transicion' && primerT === null;
       phase = 'capturing';
       status.textContent = 'Escuchando…';
     });
     m.frames.on((frame) => {
       const centre = frame.time - (FRAME_SIZE - 1) / 2 / m.sampleRate;
-      if (phase === 'waiting') {
-        recentRms.push({ centre, rms: rmsOf(frame.samples) });
-        if (recentRms.length > 4) recentRms.shift();
-        return;
-      }
+      const rms = rmsOf(frame.samples);
+      const chroma = item?.kind === 'chord' && phase !== 'ready' ? chromaFromSamples(frame.samples, m.sampleRate, getSettings().a4) : null;
+      recentRms.push({ centre, rms, chroma });
+      if (recentRms.length > RMS_HISTORY) recentRms.shift();
       if (phase !== 'capturing' || !item) return;
-      if (item.kind === 'chord' && centre >= onsetT + WINDOW_START_S && centre <= onsetT + WINDOW_END_S) {
-        chromaFrames.push(chromaFromSamples(frame.samples, m.sampleRate, getSettings().a4));
-        windowRms.push(rmsOf(frame.samples));
+      if (centre >= onsetT + WINDOW_START_S && centre <= onsetT + WINDOW_END_S) {
+        if (chroma) chromaFrames.push(chroma);
+        windowRms.push(rms);
+      }
+      if (!attackChecked && centre > onsetT + WINDOW_END_S) {
+        attackChecked = true;
+        // A quiet window is not a strum, and neither is a level that does not rise over what rang
+        // just before: the onset detector re-fires ~0.5 s into the decay of a strum or note, and noise
+        // (touching the strings while placing the fingers) fires it too. A real new strum over a
+        // still-ringing chord rises well above 1.5x (measured 5x to 170x).
+        let strum = isRealStrum(windowRms, preRms, gate);
+        // Started on a noise just before the real strum: restart on the later onset, from the history.
+        for (const t2 of laterOnsets.splice(0)) {
+          if (strum.ok) break;
+          if (primerT !== null && t2 < primerT + PRIMER_GAP_S) continue;
+          startCapture(t2);
+          for (const f of recentRms) {
+            if (f.centre >= onsetT + WINDOW_START_S && f.centre <= onsetT + WINDOW_END_S) {
+              if (f.chroma) chromaFrames.push(f.chroma);
+              windowRms.push(f.rms);
+            }
+          }
+          readings = readings.filter((r) => r.t >= onsetT);
+          if (centre <= onsetT + WINDOW_END_S) return; // window not complete yet: check again later
+          attackChecked = true;
+          strum = isRealStrum(windowRms, preRms, gate);
+        }
+        if (!strum.ok) {
+          phase = 'waiting';
+          armedAt = m.context.currentTime;
+          const what = item.kind === 'note' ? 'la nota' : capturingPrimer ? item.prev : item.expected;
+          if (strum.reason === 'no-attack') {
+            status.textContent = item.category === 'transicion' && primerT !== null
+              ? `Sigo esperando: cambia a ${item.expected} y rasguea (sin prisa).`
+              : `No oí un golpe nuevo (quizá tocaste antes de que empezara a escuchar). Toca ${what} otra vez.`;
+          } else if (item.category === 'transicion' && primerT !== null) {
+            status.textContent = `Sigo esperando: cambia a ${item.expected} y rasguea.`;
+          } else {
+            status.textContent = item.kind === 'note' ? 'Eso fue muy débil o ruido. Toca la nota con más fuerza.' : 'Eso fue muy débil o ruido. Rasguea con más fuerza.';
+          }
+          return;
+        }
+        if (capturingPrimer && item.prev) {
+          // The first chord of a transition must really be that chord: otherwise a noise or a wrong
+          // chord would be taken as the "before", and the real first strum as the change.
+          const v = verifyChord(item.prev as ChordName, chromaFrames, { margin: getSettings().chordMargin });
+          phase = 'waiting';
+          armedAt = m.context.currentTime;
+          if (v.rank >= 1 && v.rank <= 2) {
+            primerT = onsetT;
+            status.textContent = `Oí ${item.prev}. Ahora cambia a ${item.expected} y rasguea.`;
+          } else {
+            status.textContent = `Eso sonó más a ${v.scores[0]?.chord ?? '—'}. Toca primero ${item.prev}.`;
+          }
+          return;
+        }
       }
       const doneAt = item.kind === 'chord' ? WINDOW_END_S : NOTE_WINDOW_S;
       if (centre > onsetT + doneAt) {
-        if (item.kind === 'chord') {
-          // A quiet window is not a strum, and neither is a level that does not rise over what rang
-          // just before: the onset detector re-fires ~0.5 s into the decay of a strum, which used to be
-          // taken as the chord change (the change was judged before the player had moved). A real new
-          // strum over a still-ringing chord rises well above 1.5x (measured 5x to 170x).
-          const strum = isRealStrum(windowRms, preRms, gate);
-          if (!strum.ok) {
-            phase = 'waiting';
-            armedAt = m.context.currentTime;
-            recentRms = [];
-            if (strum.reason === 'no-attack') {
-              status.textContent = item.category === 'transicion' && primerT !== null
-                ? `Sigo esperando: cambia a ${item.expected} y rasguea (sin prisa).`
-                : 'No oí un golpe nuevo (quizá rasgueaste antes de que empezara a escuchar). Rasguea otra vez.';
-            } else {
-              status.textContent = 'Eso fue muy débil o ruido. Rasguea con más fuerza.';
-            }
-            return;
-          }
-        }
         computeAppVerdict();
         handOff(false);
       }
