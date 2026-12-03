@@ -27,8 +27,6 @@ const POST_S = 2.0;
 const WINDOW_START_S = 0.15;
 const WINDOW_END_S = 0.4;
 const NOTE_WINDOW_S = 1.0;
-const NEXT_DELAY_MS = 3500;
-const AMBIGUOUS_WAIT_MS = 9000;
 const TIMEOUT_S = 15;
 const PRIMER_GAP_S = 0.5;
 
@@ -99,7 +97,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
   let mic: MicCapture | null = null;
   let clips: ClipBuffer | null = null;
 
-  type Phase = 'idle' | 'ready' | 'waiting' | 'capturing' | 'tail' | 'result';
+  type Phase = 'idle' | 'ready' | 'waiting' | 'capturing';
   let phase: Phase = 'idle';
   let item: PlanItem | null = null;
   let armedAt = 0;
@@ -111,13 +109,29 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
   let chromaFrames: Float64Array[] = [];
   let readings: { t: number; freq: number; clarity: number }[] = [];
   let gate = 0.001;
-  let appVerdict: { ok: boolean; top1: string | null; scores: { chord: string; score: number }[]; detectedMidi: number | null; cents: number | null } | null = null;
+  type AppVerdict = { ok: boolean; top1: string | null; scores: { chord: string; score: number }[]; detectedMidi: number | null; cents: number | null };
+  let appVerdict: AppVerdict | null = null;
   let lastId: number | null = null;
   /** Why the live detector rejected the last chord, when it was the note that tells two chords apart. */
   let appHint: string | null = null;
   let timeoutTimer: number | undefined;
   let countdownTimer: number | undefined;
-  let advanceTimer: number | undefined;
+
+  /** A captured attempt whose audio is still being recorded (the clip runs POST_S past the onset). */
+  interface Pending {
+    item: PlanItem;
+    onsetT: number;
+    primerT: number | null;
+    noOnset: boolean;
+    preRms: number[];
+    windowRms: number[];
+    readings: { t: number; freq: number; clarity: number }[];
+    appVerdict: AppVerdict | null;
+    appHint: string | null;
+    gate: number;
+  }
+  /** Attempts already judged live; the next one is shown while their audio finishes recording. */
+  let pending: Pending[] = [];
 
   const modeSelect = el(
     'select',
@@ -140,7 +154,6 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
   const noReactBtn = el('button', { text: 'Toqué y la app no reaccionó', attrs: { type: 'button' } });
   const readyBtn = el('button', { className: 'primary big-button', text: '¡Listo, escuchar!', attrs: { type: 'button' } });
   const skipBtn = el('button', { text: 'Saltar este', attrs: { type: 'button' } });
-  const nextBtn = el('button', { className: 'primary', text: 'Siguiente', attrs: { type: 'button' } });
   const exportBtn = el('button', { text: 'Exportar ZIP (JSON + audios)', attrs: { type: 'button' } });
   const clearBtn = el('button', { className: 'danger', text: 'Borrar datos de verificación', attrs: { type: 'button' } });
   const goodBtn = el('button', { text: 'Toqué bien', attrs: { type: 'button' } });
@@ -149,13 +162,17 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
   const instruction = el('div', { className: 'target-note' });
   const detail = el('div', { className: 'muted' });
   const status = el('div', { className: 'feedback', attrs: { 'aria-live': 'polite' } });
+  const prevTitle = el('h3', { text: 'Intento anterior' });
+  const prevStatus = el('div', { className: 'feedback', attrs: { 'aria-live': 'polite' } });
   const diagrams = el('div', { className: 'row' });
   const analysis = el('pre', { className: 'diagram' });
   const labelRow = el('div', { className: 'row' }, [goodBtn, badBtn, el('span', { className: 'muted small', text: ' (solo cuenta si el análisis del audio dudó)' })]);
   const table = el('div');
   const notice = el('p', { className: 'muted', text: 'Activa el micrófono para empezar.' });
-  [noReactBtn, skipBtn, nextBtn, readyBtn].forEach((b) => (b.disabled = true));
+  [noReactBtn, skipBtn, readyBtn].forEach((b) => (b.disabled = true));
   labelRow.hidden = true;
+  const prevBox = el('div', { className: 'target-card' }, [prevTitle, prevStatus, analysis, labelRow]);
+  prevBox.hidden = true;
 
   root.replaceChildren(
     el('h2', { text: 'Verificación de la detección' }),
@@ -173,10 +190,9 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     el('div', { className: 'target-card' }, [instruction, detail, diagrams]),
     el('div', { className: 'row' }, [readyBtn]),
     status,
-    analysis,
-    labelRow,
-    el('div', { className: 'row' }, [noReactBtn, skipBtn, nextBtn]),
-    el('p', { className: 'muted small', text: 'Sin apuro: la app te da unos segundos para poner los dedos y luego escucha sola; el resultado se muestra y pasa al siguiente automáticamente. Los diagramas: columnas de la cuerda más gruesa (E) a la más fina (e); ● = dónde poner el dedo y en qué traste; o = al aire; x = no la toques.' }),
+    el('div', { className: 'row' }, [noReactBtn, skipBtn]),
+    prevBox,
+    el('p', { className: 'muted small', text: 'Sin apuro: la app te da unos segundos para poner los dedos y luego escucha sola. En cuanto oye el golpe pasa al siguiente; el resultado del anterior aparece debajo cuando termina de grabarlo. Los diagramas: columnas de la cuerda más gruesa (E) a la más fina (e); ● = dónde poner el dedo y en qué traste; o = al aire; x = no la toques.' }),
     el('h3', { text: 'Estado por categoría' }),
     table,
     el('div', { className: 'row' }, [exportBtn, clearBtn]),
@@ -260,16 +276,13 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
       detail.textContent = '';
       status.textContent = 'Revisa la tabla y exporta el ZIP si quieres analizarlo con otra herramienta.';
       progress.textContent = `${plan.length} de ${plan.length}`;
-      [noReactBtn, skipBtn, nextBtn, readyBtn].forEach((b) => (b.disabled = true));
+      [noReactBtn, skipBtn, readyBtn].forEach((b) => (b.disabled = true));
       return;
     }
     item = plan[planIdx];
     progress.textContent = `Intento ${planIdx + 1} de ${plan.length}`;
     describeItem(item);
-    analysis.textContent = '';
-    labelRow.hidden = true;
     status.className = 'feedback';
-    nextBtn.disabled = true;
     skipBtn.disabled = false;
     noReactBtn.disabled = true;
     readyBtn.disabled = false;
@@ -306,10 +319,12 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     appVerdict = null;
     appHint = null;
     const now = mic?.context.currentTime ?? 0;
-    armedAt = now + ARM_DELAY_S;
+    // Do not listen before the previous attempt's clip (onset + POST_S) is recorded, so they do not mix.
+    const prevEnd = Math.max(0, ...pending.map((p) => p.onsetT + POST_S));
+    armedAt = Math.max(now + ARM_DELAY_S, prevEnd);
     window.setTimeout(() => {
       if (phase === 'waiting') status.textContent = item?.prev && primerT === null ? `Esperando ${item.prev}…` : 'Esperando el golpe…';
-    }, ARM_DELAY_S * 1000);
+    }, (armedAt - now) * 1000);
     timeoutTimer = window.setTimeout(() => {
       if (phase === 'waiting') status.textContent = 'Todavía no detecto ningún golpe. Si ya tocaste y no pasó nada, pulsa «Toqué y la app no reaccionó»; si no, sigo esperando.';
     }, TIMEOUT_S * 1000);
@@ -341,13 +356,37 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     }
   }
 
-  async function finish(noOnset: boolean): Promise<void> {
-    if (!item || !mic || !clips) return;
-    clearTimeout(timeoutTimer);
-    phase = 'result';
-    const it = item;
+  /** Freezes the current attempt (its live verdict included) and moves on to the next item at once. */
+  function handOff(noOnset: boolean): void {
+    if (!item || !mic) return;
+    if (noOnset) onsetT = mic.context.currentTime;
+    pending.push({
+      item, onsetT, primerT, noOnset, preRms, windowRms, readings, appVerdict, appHint, gate,
+    });
+    if (noOnset) void finish(pending.pop()!);
+    if (pending.length > 0) {
+      prevBox.hidden = false;
+      prevTitle.textContent = `Intento anterior: ${describeShort(pending[pending.length - 1].item)}`;
+      prevStatus.className = 'feedback';
+      prevStatus.textContent = 'Terminando de grabar y analizando…';
+      analysis.textContent = '';
+      labelRow.hidden = true;
+    }
+    goNext();
+  }
+
+  function describeShort(it: PlanItem): string {
+    if (it.kind === 'note') return `cuerda ${it.string}, ${it.fret === 0 ? 'al aire' : `traste ${it.fret}`}`;
+    if (it.category === 'transicion') return `${it.prev} → ${it.expected}`;
+    if (it.category === 'trampa') return `${it.played} (trampa de ${it.expected})`;
+    return it.expected;
+  }
+
+  async function finish(p: Pending): Promise<void> {
+    if (!mic || !clips) return;
+    const { item: it, noOnset, onsetT } = p;
     const sr = mic.sampleRate;
-    const end = mic.context.currentTime;
+    const end = noOnset ? onsetT : mic.context.currentTime;
     const t0 = noOnset ? end - 6 : onsetT - PRE_S;
     const t1 = noOnset ? end : onsetT + POST_S;
     const { samples, start } = clips.extract(Math.max(0, t0), t1);
@@ -378,7 +417,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
       };
     }
 
-    const app = appVerdict ?? { ok: false, top1: null, scores: [], detectedMidi: null, cents: null };
+    const app = p.appVerdict ?? { ok: false, top1: null, scores: [], detectedMidi: null, cents: null };
     const verdict = classifyTrial({
       appOk: app.ok, appTop1: app.top1, expected: it.expected, prev: it.prev,
       category: it.category, good, attackRatio: attack, selfLabel: null,
@@ -389,34 +428,36 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
       timestamp: new Date().toISOString(),
       category: it.category, kind: it.kind, expected: it.expected, prev: it.prev, played: it.played,
       string: it.string, fret: it.fret, sampleRate: sr, latencyMs: getLatencyMs(),
-      settings: { chordMargin: s.chordMargin, toleranceCents: s.toleranceCents, clarityThreshold: s.clarityThreshold, gate },
+      settings: { chordMargin: s.chordMargin, toleranceCents: s.toleranceCents, clarityThreshold: s.clarityThreshold, gate: p.gate },
       onsetIdx, noOnset,
-      primerGapS: primerT === null || noOnset ? null : Math.round((onsetT - primerT) * 100) / 100,
+      primerGapS: p.primerT === null || noOnset ? null : Math.round((onsetT - p.primerT) * 100) / 100,
       app: {
         ...app,
-        readings: readings.slice(0, 60).map((r) => ({ t: Math.round((r.t - onsetT) * 1000) / 1000, freq: Math.round(r.freq * 10) / 10, clarity: Math.round(r.clarity * 100) / 100 })),
-        preRms: preRms.map((x) => Math.round(x * 1e5) / 1e5),
-        windowRms: windowRms.map((x) => Math.round(x * 1e5) / 1e5),
+        readings: p.readings.slice(0, 60).map((r) => ({ t: Math.round((r.t - onsetT) * 1000) / 1000, freq: Math.round(r.freq * 10) / 10, clarity: Math.round(r.clarity * 100) / 100 })),
+        preRms: p.preRms.map((x) => Math.round(x * 1e5) / 1e5),
+        windowRms: p.windowRms.map((x) => Math.round(x * 1e5) / 1e5),
       },
       oracle, selfLabel: null, verdict,
       audio: new Blob([encodeWav16(samples, sr) as BlobPart], { type: 'audio/wav' }),
     };
     lastId = await db.diagTrials.add(record);
-    showResult(record, noOnset);
+    prevTitle.textContent = `Intento anterior: ${describeShort(it)}`;
+    showResult(record, noOnset, p.appHint);
     await renderTable();
   }
 
-  function showResult(r: DiagTrial, noOnset: boolean): void {
+  function showResult(r: DiagTrial, noOnset: boolean, hint: string | null): void {
     const bad = r.verdict === 'app_fn' || r.verdict === 'app_fp' || r.verdict === 'app_carry';
-    status.className = `feedback ${r.verdict === 'correct' ? 'good' : bad ? 'bad' : ''}`;
-    status.textContent = VERDICT_TEXT[r.verdict];
+    prevBox.hidden = false;
+    prevStatus.className = `feedback ${r.verdict === 'correct' ? 'good' : bad ? 'bad' : ''}`;
+    prevStatus.textContent = VERDICT_TEXT[r.verdict];
     const lines = [`App: ${noOnset ? 'no detectó ningún golpe' : r.app.ok ? 'aceptó' : 'rechazó'}${r.app.top1 ? ` (mejor candidato ${r.app.top1})` : ''}`];
     if (r.kind === 'chord') {
       const names = ['E', 'A', 'D', 'G', 'B', 'e'];
       const strings = r.oracle.ratios.map((x, i) => (x === null ? `${names[i]}:-` : `${names[i]}:${r.oracle.missingStrings.includes(6 - i) ? '✗' : r.oracle.uncertainStrings.includes(6 - i) ? '?' : '✓'}`));
       lines.push(`Audio, cuerdas: ${strings.join(' ')}`);
       lines.push(`Notas ajenas: ${Math.round((r.oracle.extraRatio ?? 0) * 100)} %  ·  ataque nuevo: ${r.oracle.attackRatio ?? '—'}×${r.oracle.prevResidual !== null ? `  ·  parecido al anterior: ${r.oracle.prevResidual}` : ''}`);
-      if (appHint && !noOnset) lines.push(appHint);
+      if (hint && !noOnset) lines.push(hint);
       if (r.app.scores.length) lines.push(`Ranking app: ${r.app.scores.slice(0, 3).map((s) => `${s.chord} ${s.score}`).join(' · ')}`);
     } else {
       lines.push(`Audio: pico a ${r.oracle.peakFreq ?? '—'} Hz (${r.oracle.cents ?? '—'} cents), nota dominante ${r.oracle.dominantMidi === null ? '—' : midiToName(r.oracle.dominantMidi)}`);
@@ -424,19 +465,9 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     }
     analysis.textContent = lines.join('\n');
     labelRow.hidden = r.verdict !== 'ambiguous';
-    nextBtn.disabled = false;
-    skipBtn.disabled = true;
-    noReactBtn.disabled = true;
-    readyBtn.disabled = true;
-    clearTimeout(advanceTimer);
-    // Hands-free: go on by itself (an ambiguous result waits longer for a spoken "bien" / "mal").
-    advanceTimer = window.setTimeout(() => {
-      if (phase === 'result') goNext();
-    }, r.verdict === 'ambiguous' ? AMBIGUOUS_WAIT_MS : NEXT_DELAY_MS);
   }
 
   function goNext(): void {
-    clearTimeout(advanceTimer);
     clearTimeout(countdownTimer);
     clearTimeout(timeoutTimer);
     planIdx++;
@@ -454,11 +485,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
       category: r.category, good: r.oracle.good, attackRatio: attack, selfLabel: label,
     });
     await db.diagTrials.put(r);
-    showResult(r, r.noOnset);
-    clearTimeout(advanceTimer);
-    advanceTimer = window.setTimeout(() => {
-      if (phase === 'result') goNext();
-    }, 2000);
+    showResult(r, r.noOnset, null);
     await renderTable();
   }
 
@@ -476,7 +503,11 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     notice.remove();
     m.rawChunks.on((c) => {
       clips?.push(c);
-      if (phase === 'tail' && c.time >= onsetT + POST_S) void finish(false);
+      const ready = pending.filter((p) => c.time >= p.onsetT + POST_S);
+      if (ready.length) {
+        pending = pending.filter((p) => !ready.includes(p));
+        for (const p of ready) void finish(p);
+      }
     });
     m.onsets.on((t) => {
       if (phase !== 'waiting' || !item || t < armedAt) return;
@@ -529,8 +560,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
           }
         }
         computeAppVerdict();
-        phase = 'tail';
-        status.textContent = 'Grabando el final del acorde…';
+        handOff(false);
       }
     });
     if (phase === 'idle' && plan.length > 0) startItem();
@@ -557,9 +587,9 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     if (Date.now() - lastCommandAt < 1500) return;
     let done = true;
     if (/\b(listo|lista|ya|empezar|dale)\b/.test(t) && phase === 'ready') arm();
-    else if (/\b(siguiente|saltar|salta|pasar|pasa)\b/.test(t) && (phase === 'ready' || phase === 'result' || phase === 'waiting')) goNext();
-    else if (/\b(bien|bueno)\b/.test(t) && phase === 'result') void setLabel('bien');
-    else if (/\b(mal|malo)\b/.test(t) && phase === 'result') void setLabel('mal');
+    else if (/\b(siguiente|saltar|salta|pasar|pasa)\b/.test(t) && (phase === 'ready' || phase === 'waiting')) goNext();
+    else if (/\b(bien|bueno)\b/.test(t) && !labelRow.hidden) void setLabel('bien');
+    else if (/\b(mal|malo)\b/.test(t) && !labelRow.hidden) void setLabel('mal');
     else done = false;
     if (done) lastCommandAt = Date.now();
   }
@@ -631,9 +661,8 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     startItem();
   });
   readyBtn.addEventListener('click', () => arm());
-  nextBtn.addEventListener('click', goNext);
   skipBtn.addEventListener('click', goNext);
-  noReactBtn.addEventListener('click', () => void finish(true));
+  noReactBtn.addEventListener('click', () => handOff(true));
   goodBtn.addEventListener('click', () => void setLabel('bien'));
   badBtn.addEventListener('click', () => void setLabel('mal'));
 
