@@ -1,4 +1,4 @@
-# Aprender Guitarra (la app)
+# TabbitHop (la app de AprenderGuitarra)
 
 App web que corre en el navegador (Chrome o Edge). Tus canciones se guardan solo en ese navegador: nada se sube a internet.
 
@@ -19,6 +19,7 @@ Auriculares siempre que toques con la pista: si no, el micrófono oye la pista y
 
 | Sección | Qué hace |
 |---|---|
+| **Hoy** | Pantalla de inicio. La ruta del día en 4 saltos: calentamiento, cambios de acordes en 60 s, el repaso que toca y tu canción más reciente. Cada salto se marca como hecho con lo que guardaste hoy, y Hop, la mascota, se para en el siguiente. A la derecha, la semana con tu racha y los repasos pendientes. |
 | **Biblioteca** | Importa tabs (Guitar Pro .gp3–.gp8/.gpx, MusicXML, alphaTex) y audio (mp3, wav, ogg, flac, m4a). Arrastra archivos o carpetas. Los archivos con el mismo nombre se agrupan en una canción, y las pistas separadas se reconocen por el nombre: "(Guitar)", "(Vocals)", "(Drums)"… También lee `beats.json`. Añade canciones de **Cifra Club** (buscar, pegar un link, marcador o texto): ver abajo. **MIDI no:** alphaTab no lo abre. Ábrelo en TuxGuitar o MuseScore y expórtalo como .gp5 o MusicXML. |
 | **Práctica** | Tab con cursor y reproducción por sintetizador o por el audio original sincronizado. Velocidad 25–150 % sin deformar el sonido. Tono ±6 semitonos. Mezclador de pistas (la guitarra original empieza silenciada). Bucle por compases, metrónomo que sigue la canción y cuenta previa. Modos: **Tocar con la pista** (puntúa notas, timing y limpieza), **Espera la nota**, **Entrenador de velocidad** (sube 5 % por pasada limpia) y **Solo escuchar**. Graba cada intento para compararlo con el original. **Mapa de errores** sobre la tab y "Tus puntos débiles". |
 | **Calentamiento** | Rutinas aleatorias (escalas, arpegios, cambios de acordes, cromático) que se tocan en Práctica con verificación. |
@@ -62,4 +63,5 @@ Ver [`../tools/README.md`](../tools/README.md). Puedes usar el script `preparar_
 - `src/music/`: notas, acordes y verificación contra lo esperado.
 - `src/practice/`: eventos esperados de la tab, matcher en vivo, puntuación, speed trainer, heatmap, calentamientos, perfil de técnicas y repaso.
 - `src/library/` y `src/db.ts`: importación y base de datos (Dexie / IndexedDB).
-- `src/ui/`: vistas.
+- `src/ui/`: vistas. `src/ui/brand.ts` tiene el logo y las expresiones de Hop; `src/ui/views/today.ts`, la pantalla Hoy.
+- `../marca/`: propuestas de marca y el diseño de TabbitHop.

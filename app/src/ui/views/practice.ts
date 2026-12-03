@@ -7,6 +7,7 @@
  * Bars are 0-based in code and in NavParams / AttemptRecord, 1-based on screen.
  */
 import * as alphaTab from '@coderline/alphatab';
+import { hopElement } from '../brand';
 import { difficultyPill, el, type AppContext, type ViewHandle } from '../shared';
 import { cifraVersionData, setCifraVersion, type CifraVersionData } from '../../library/cifraImport';
 import type {
@@ -454,10 +455,18 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       meterText,
     ]),
   ]);
-  const feedbackEl = el('p', { className: 'feedback' });
+  const feedbackEl = el('p', { className: 'feedback', text: 'Elige un modo y pulsa reproducir: te escucho.' });
+  const coachHop = hopElement('idle', 76, 'Hop, la mascota');
+  const hopFill = el('i');
+  const hopRunner = hopElement('idle', 28);
+  hopRunner.node.classList.add('hop-runner');
+  const hopCount = el('span', { className: 'hop-count' });
+  const hopTrack = el('div', { className: 'hop-track' }, [el('div', { className: 'hop-bar' }, [hopFill, hopRunner.node]), hopCount]);
+  hopTrack.hidden = true;
+  const coach = el('div', { className: 'coach' }, [coachHop.node, el('div', { className: 'say coach-say' }, [feedbackEl])]);
   const micNotice = el('p', { className: 'pr-notice' });
   micNotice.hidden = true;
-  liveBox.append(feedbackEl, micNotice);
+  liveBox.append(hopTrack, coach, micNotice);
   liveBox.hidden = true;
 
   // tab area
@@ -526,6 +535,17 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   function setFeedback(text: string, kind: '' | 'good' | 'bad' = ''): void {
     feedbackEl.textContent = text;
     feedbackEl.className = `feedback ${kind}`.trim();
+    coachHop.set(kind === 'good' ? 'joy' : kind === 'bad' ? 'hmm' : 'idle');
+  }
+
+  /** Hop's progress through the notes in "Espera la nota": one hop per note. */
+  function setHopProgress(done: number, total: number | null): void {
+    hopTrack.hidden = total === null;
+    if (total === null) return;
+    const frac = total > 0 ? Math.min(1, done / total) : 0;
+    hopFill.style.width = `${(frac * 100).toFixed(1)}%`;
+    hopRunner.node.style.left = `${(frac * 100).toFixed(1)}%`;
+    hopCount.textContent = `${Math.min(done + 1, total)} de ${total}`;
   }
 
   // ---------------------------------------------------------------- persistence
@@ -2119,6 +2139,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     const stat = (label: string, value: string): HTMLElement =>
       el('div', {}, [el('strong', { text: value }), el('span', { className: 'label', text: label })]);
     resultBox.hidden = false;
+    coachHop.set(sc.total >= 85 ? 'joy' : sc.total < 60 ? 'hmm' : 'idle');
     resultBox.replaceChildren(
       el('h3', { text: 'Resultado de la pasada' }),
       el('div', { className: 'pr-total' }, [
@@ -2375,6 +2396,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       // ignore
     }
     setFeedback(`Toca: ${describeEvent(ev)}`);
+    setHopProgress(idx - run.fromIdx, run.toIdx - run.fromIdx + 1);
     run.matcher.startWaitingAt(performance.now() + SETTLE_MS);
   }
 
@@ -2405,6 +2427,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
 
   function cleanupWait(run: WaitRun): void {
     clearInterval(run.timer);
+    setHopProgress(0, null);
     listener.unregister(run.matcher);
     if (waitRun === run) waitRun = null;
     updatePlayButton();

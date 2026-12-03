@@ -1,13 +1,13 @@
 {
-  "name": "Aprender Guitarra",
-  "short_name": "Guitarra",
-  "description": "App personal y gratuita para practicar guitarra.",
+  "name": "TabbitHop",
+  "short_name": "TabbitHop",
+  "description": "App personal y gratuita para practicar guitarra, saltito a saltito.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#1d2433",
-  "theme_color": "#1d2433",
+  "background_color": "#FFF7EC",
+  "theme_color": "#FF7A2F",
   "lang": "es",
   "icons": [
     {

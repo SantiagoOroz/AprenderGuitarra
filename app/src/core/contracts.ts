@@ -180,6 +180,7 @@ export interface RecordingRecord {
 // ---------------------------------------------------------------- Navigation
 
 export type ViewName =
+  | 'hoy'
   | 'biblioteca'
   | 'practica'
   | 'calentamiento'
@@ -196,4 +197,6 @@ export interface NavParams {
   alphaTex?: string;
   title?: string;
   mode?: PracticeMode;
+  /** Entrenadores: index of the trainer tab to open. */
+  trainer?: number;
 }

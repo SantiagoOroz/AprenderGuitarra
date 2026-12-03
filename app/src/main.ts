@@ -1,3 +1,6 @@
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource-variable/inter';
+import '@fontsource/jetbrains-mono/600.css';
 import './style.css';
 import { Emitter } from './audio/emitter';
 import { HOP_SIZE, MicCapture, MicError } from './audio/mic';
@@ -25,6 +28,8 @@ import { mountWarmup } from './ui/views/warmup';
 import { mountTrainers } from './ui/views/trainers';
 import { mountProgress } from './ui/views/progress';
 import { importCifra, readHashPayload } from './library/cifraImport';
+import { mountToday } from './ui/views/today';
+import { hopElement, logoSvg, type HopMood } from './ui/brand';
 
 function byId<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -71,11 +76,42 @@ mountCalibration(byId('tab-calibracion'), app);
 const results = mountResults(byId('tab-resultados'));
 mountSettingsPanel(byId('view-ajustes'), app);
 
+views.set('hoy', mountToday(byId('view-hoy'), app));
 views.set('biblioteca', mountLibrary(byId('view-biblioteca'), app));
 views.set('practica', mountPractice(byId('view-practica'), app));
 views.set('calentamiento', mountWarmup(byId('view-calentamiento'), app));
 views.set('entrenadores', mountTrainers(byId('view-entrenadores'), app));
 views.set('progreso', mountProgress(byId('view-progreso'), app));
+
+// Brand: logo, navigation icons and Hop in the side bar.
+byId('brand-logo').innerHTML = logoSvg(40);
+const NAV_ICONS: Record<string, string> = {
+  hoy: '<path d="M4 11l8-7 8 7v9H4z"/>',
+  biblioteca: '<path d="M5 4v16M10 4v16M15 4l5 16"/>',
+  practica: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+  calentamiento: '<path d="M12 3c2 4 6 5 6 10a6 6 0 0 1-12 0c0-3 2-4 2-6 2 1 3 2 4 4 0-3 0-5 0-8z"/>',
+  entrenadores: '<circle cx="12" cy="13" r="8"/><path d="M12 13l4-3M12 3v2"/>',
+  progreso: '<path d="M4 19h16M7 15l4-4 3 3 5-6"/>',
+  laboratorio: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  ajustes: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+};
+for (const ico of Array.from(document.querySelectorAll<HTMLElement>('.nav-ico'))) {
+  const paths = NAV_ICONS[ico.dataset.ico ?? ''] ?? '';
+  ico.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+}
+const dockHop = hopElement('idle', 64, 'Hop, la mascota');
+byId('hop-dock-mascot').append(dockHop.node);
+const dockSay = byId('hop-say');
+const DOCK: Record<ViewName, [string, HopMood]> = {
+  hoy: ['¡Hola! Sigue la ruta: un saltito cada vez.', 'joy'],
+  biblioteca: ['Arrastra aquí tus tabs, audios o carpetas. También puedo traer canciones de Cifra Club.', 'idle'],
+  practica: ['Elige un modo y te escucho. Con la pista, usa auriculares.', 'idle'],
+  calentamiento: ['Unos minutos de calentamiento y los dedos responden mejor.', 'idle'],
+  entrenadores: ['Metrónomo, cambios de acordes, notas o ritmo: elige uno.', 'idle'],
+  progreso: ['Aquí ves cuánto avanzaste y qué toca repasar.', 'joy'],
+  laboratorio: ['Primero el diagnóstico y la calibración: así te oigo bien.', 'hmm'],
+  ajustes: ['Si te oigo mal, prueba otro micrófono o ajusta la sensibilidad.', 'hmm'],
+};
 
 const viewButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-view]'));
 function navigate(view: ViewName, params: NavParams = {}): void {
@@ -87,6 +123,9 @@ function navigate(view: ViewName, params: NavParams = {}): void {
     else b.removeAttribute('aria-current');
     byId(`view-${b.dataset.view}`).hidden = !active;
   }
+  const [say, mood] = DOCK[view];
+  dockSay.textContent = say;
+  dockHop.set(mood);
   views.get(view)?.onShow?.(params);
 }
 for (const b of viewButtons) b.addEventListener('click', () => navigate(b.dataset.view as ViewName));
@@ -185,4 +224,4 @@ window.addEventListener('hashchange', () => {
 
 showTab('diagnostico');
 if (location.hash.startsWith('#cifra=')) void openCifraFromHash();
-else navigate('biblioteca');
+else navigate('hoy');

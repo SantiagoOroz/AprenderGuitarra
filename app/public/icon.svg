@@ -1,18 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Fondo: color de la app -->
-  <rect width="512" height="512" fill="#1d2433"/>
-  <!-- Guitarra plana: cuerpo, mástil y clavijas en el acento -->
-  <g transform="rotate(-35 256 256)">
-    <!-- Mástil -->
-    <rect x="236" y="60" width="40" height="230" rx="6" fill="#f2b134" opacity="0.85"/>
-    <!-- Clavijero -->
-    <rect x="226" y="36" width="60" height="44" rx="8" fill="#f2b134"/>
-    <!-- Cuerpo: dos círculos unidos -->
-    <circle cx="256" cy="330" r="78" fill="#f2b134"/>
-    <circle cx="256" cy="430" r="92" fill="#f2b134"/>
-    <!-- Hueco de la boca -->
-    <circle cx="256" cy="400" r="34" fill="#1d2433"/>
-    <!-- Puente -->
-    <rect x="216" y="452" width="80" height="14" rx="4" fill="#1d2433"/>
+  <!-- TabbitHop: el conejo con cabeza de púa sobre mandarina -->
+  <rect width="512" height="512" fill="#FF7A2F"/>
+  <g transform="translate(96 96) scale(5)">
+    <rect x="18.5" y="2" width="10" height="27" rx="5" fill="#1E2A4A" transform="rotate(-12 23.5 27)"/>
+    <rect x="35.5" y="2" width="10" height="27" rx="5" fill="#1E2A4A" transform="rotate(12 40.5 27)"/>
+    <rect x="21" y="7" width="5" height="17" rx="2.5" fill="#FFB38A" transform="rotate(-12 23.5 27)"/>
+    <rect x="38" y="7" width="5" height="17" rx="2.5" fill="#FFB38A" transform="rotate(12 40.5 27)"/>
+    <path d="M32 22 C46 22 55 29 55 38 C55 49 43 58 32 62 C21 58 9 49 9 38 C9 29 18 22 32 22 Z" fill="#FFF7EC"/>
+    <g stroke="#E3D2BC" stroke-width="1"><line x1="12" y1="33" x2="52" y2="33"/><line x1="10.5" y1="39" x2="53.5" y2="39"/><line x1="12" y1="45" x2="52" y2="45"/></g>
+    <circle cx="24.5" cy="37" r="3" fill="#1E2A4A"/><circle cx="39.5" cy="37" r="3" fill="#1E2A4A"/>
+    <circle cx="25.4" cy="36" r="1" fill="#fff"/><circle cx="40.4" cy="36" r="1" fill="#fff"/>
+    <path d="M29 45 Q32 48 35 45" fill="none" stroke="#1E2A4A" stroke-width="2" stroke-linecap="round"/>
+    <ellipse cx="32" cy="42.5" rx="2.6" ry="1.8" fill="#FF7A2F"/>
   </g>
 </svg>

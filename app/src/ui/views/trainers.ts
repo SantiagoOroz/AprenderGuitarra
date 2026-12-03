@@ -54,6 +54,9 @@ export function mountTrainers(root: HTMLElement, app: AppContext): ViewHandle {
   select(0);
 
   return {
+    onShow(params): void {
+      if (params.trainer !== undefined && params.trainer >= 0 && params.trainer < TRAINERS.length) select(params.trainer);
+    },
     onHide(): void {
       for (const h of handles) h.stop();
     },
