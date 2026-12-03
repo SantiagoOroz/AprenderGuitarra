@@ -18,6 +18,7 @@ import { analyzeChord, analyzeNote, classifyTrial, type SelfLabel, type Verdict 
 import { buildPlan, CATEGORY_LABEL, MODES, type Category, type Mode, type PlanItem } from '../practice/protocol';
 import { getSettings } from '../settings';
 import { getLatencyMs } from '../storage';
+import { chordDiagram } from './chordTest';
 import { el, type AppContext } from './shared';
 
 const ARM_DELAY_S = 0.8;
@@ -28,6 +29,13 @@ const WINDOW_END_S = 0.4;
 const NOTE_WINDOW_S = 1.0;
 const TIMEOUT_S = 15;
 const PRIMER_GAP_S = 0.5;
+
+const SPANISH: Record<string, string> = {
+  E: 'Mi mayor', Em: 'Mi menor', A: 'La mayor', Am: 'La menor',
+  D: 'Re mayor', Dm: 'Re menor', C: 'Do mayor', G: 'Sol mayor',
+};
+const chordEs = (c: string): string => `${c} (${SPANISH[c] ?? c})`;
+const STRING_ES = ['', '1ª, la más fina', '2ª', '3ª', '4ª', '5ª', '6ª, la más gruesa'];
 
 const VERDICT_TEXT: Record<Verdict, string> = {
   correct: 'Todo bien: la app y el audio coinciden',
@@ -71,7 +79,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
   let mic: MicCapture | null = null;
   let clips: ClipBuffer | null = null;
 
-  type Phase = 'idle' | 'waiting' | 'capturing' | 'tail' | 'result';
+  type Phase = 'idle' | 'ready' | 'waiting' | 'capturing' | 'tail' | 'result';
   let phase: Phase = 'idle';
   let item: PlanItem | null = null;
   let armedAt = 0;
@@ -98,6 +106,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
   });
   const startBtn = el('button', { className: 'primary', text: 'Empezar protocolo', attrs: { type: 'button' } });
   const noReactBtn = el('button', { text: 'Toqué y la app no reaccionó', attrs: { type: 'button' } });
+  const readyBtn = el('button', { className: 'primary big-button', text: '¡Listo, escuchar!', attrs: { type: 'button' } });
   const skipBtn = el('button', { text: 'Saltar este', attrs: { type: 'button' } });
   const nextBtn = el('button', { className: 'primary', text: 'Siguiente', attrs: { type: 'button' } });
   const exportBtn = el('button', { text: 'Exportar ZIP (JSON + audios)', attrs: { type: 'button' } });
@@ -108,11 +117,12 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
   const instruction = el('div', { className: 'target-note' });
   const detail = el('div', { className: 'muted' });
   const status = el('div', { className: 'feedback', attrs: { 'aria-live': 'polite' } });
+  const diagrams = el('div', { className: 'row' });
   const analysis = el('pre', { className: 'diagram' });
   const labelRow = el('div', { className: 'row' }, [goodBtn, badBtn, el('span', { className: 'muted small', text: ' (solo cuenta si el análisis del audio dudó)' })]);
   const table = el('div');
   const notice = el('p', { className: 'muted', text: 'Activa el micrófono para empezar.' });
-  [noReactBtn, skipBtn, nextBtn].forEach((b) => (b.disabled = true));
+  [noReactBtn, skipBtn, nextBtn, readyBtn].forEach((b) => (b.disabled = true));
   labelRow.hidden = true;
 
   root.replaceChildren(
@@ -123,11 +133,13 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     }),
     el('div', { className: 'row' }, [el('label', {}, ['Modo: ', modeSelect]), startBtn]),
     progress,
-    el('div', { className: 'target-card' }, [instruction, detail]),
+    el('div', { className: 'target-card' }, [instruction, detail, diagrams]),
+    el('div', { className: 'row' }, [readyBtn]),
     status,
     analysis,
     labelRow,
     el('div', { className: 'row' }, [noReactBtn, skipBtn, nextBtn]),
+    el('p', { className: 'muted small', text: 'Sin apuro: la app no escucha hasta que pulses «¡Listo, escuchar!». Los diagramas: columnas de la cuerda más gruesa (E) a la más fina (e); ● = dónde poner el dedo y en qué traste; o = al aire; x = no la toques.' }),
     el('h3', { text: 'Estado por categoría' }),
     table,
     el('div', { className: 'row' }, [exportBtn, clearBtn]),
@@ -175,20 +187,31 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
   }
 
   // ------------------------------------------------------------------ trial flow
+  function addDiagram(chord: ChordName, title: string): void {
+    diagrams.append(el('div', {}, [el('div', { className: 'muted small', text: title }), el('pre', { className: 'diagram', text: chordDiagram(chord) })]));
+  }
+
   function describeItem(it: PlanItem): void {
     const label = CATEGORY_LABEL[it.category];
+    diagrams.replaceChildren();
     if (it.kind === 'note') {
-      instruction.textContent = `${it.expected}  ·  cuerda ${it.string}, traste ${it.fret}`;
-      detail.textContent = `${label}. Pulsa la cuerda y púntea una vez, dejándola sonar.`;
+      instruction.textContent = `Nota ${midiToName(it.midi ?? 0, { spanish: true })} (${it.expected})`;
+      detail.textContent = it.fret === 0
+        ? `${label}. Toca la cuerda ${it.string} (${STRING_ES[it.string ?? 1]}) AL AIRE, sin apretar ningún traste. Una vez, y déjala sonar.`
+        : `${label}. Aprieta la cuerda ${it.string} (${STRING_ES[it.string ?? 1]}) en el traste ${it.fret} y púntea una vez; déjala sonar.`;
     } else if (it.category === 'transicion') {
-      instruction.textContent = `${it.prev} → ${it.expected}`;
-      detail.textContent = `${label}. Rasguea ${it.prev}, déjalo sonar y a los ~2 s cambia a ${it.expected} y rasguea SIN apagar.`;
+      instruction.textContent = `${chordEs(it.prev ?? '')} → ${chordEs(it.expected)}`;
+      detail.textContent = `${label}. Primero rasguea ${it.prev} y déjalo sonar. Luego cambia a ${it.expected} y rasguea SIN apagar las cuerdas (lo ideal: en menos de 3 segundos; no pasa nada si tardas más).`;
+      addDiagram(it.prev as ChordName, `Primero: ${it.prev}`);
+      addDiagram(it.expected as ChordName, `Después: ${it.expected}`);
     } else if (it.category === 'trampa') {
-      instruction.textContent = `Toca ${it.played}  (la app pide ${it.expected})`;
-      detail.textContent = `${label}. Toca ${it.played} a propósito: la app debería rechazarlo.`;
+      instruction.textContent = `Toca ${chordEs(it.played ?? '')}`;
+      detail.textContent = `${label}. La app cree que vas a tocar ${it.expected}; toca ${it.played} a propósito y comprobamos que lo rechace. Apaga las cuerdas antes de rasguear.`;
+      addDiagram(it.played as ChordName, `Toca: ${it.played}`);
     } else {
-      instruction.textContent = it.expected;
-      detail.textContent = `${label}. Apaga las cuerdas y rasguea limpio.`;
+      instruction.textContent = chordEs(it.expected);
+      detail.textContent = `${label}. Apaga las cuerdas con la mano y rasguea las cuerdas con una sola pasada, sin prisa.`;
+      addDiagram(it.expected as ChordName, `Postura de ${it.expected}`);
     }
   }
 
@@ -200,7 +223,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
       detail.textContent = '';
       status.textContent = 'Revisa la tabla y exporta el ZIP si quieres analizarlo con otra herramienta.';
       progress.textContent = `${plan.length} de ${plan.length}`;
-      [noReactBtn, skipBtn, nextBtn].forEach((b) => (b.disabled = true));
+      [noReactBtn, skipBtn, nextBtn, readyBtn].forEach((b) => (b.disabled = true));
       return;
     }
     item = plan[planIdx];
@@ -209,10 +232,20 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     analysis.textContent = '';
     labelRow.hidden = true;
     status.className = 'feedback';
-    status.textContent = 'Preparando…';
+    status.textContent = 'Pon los dedos con calma. Cuando estés listo, pulsa «¡Listo, escuchar!».';
     nextBtn.disabled = true;
     skipBtn.disabled = false;
+    noReactBtn.disabled = true;
+    readyBtn.disabled = false;
+    phase = 'ready';
+  }
+
+  /** Starts listening for the current item (only after the player says they are ready). */
+  function arm(): void {
+    if (!item || phase !== 'ready') return;
+    readyBtn.disabled = true;
     noReactBtn.disabled = false;
+    status.textContent = 'Preparando…';
     phase = 'waiting';
     primerT = null;
     preRms = [];
@@ -227,7 +260,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
       if (phase === 'waiting') status.textContent = item?.prev && primerT === null ? `Esperando ${item.prev}…` : 'Esperando el golpe…';
     }, ARM_DELAY_S * 1000);
     timeoutTimer = window.setTimeout(() => {
-      if (phase === 'waiting') status.textContent = 'No detecto golpes. Si tocaste y no pasó nada, pulsa «Toqué y la app no reaccionó».';
+      if (phase === 'waiting') status.textContent = 'Todavía no detecto ningún golpe. Si ya tocaste y no pasó nada, pulsa «Toqué y la app no reaccionó»; si no, sigo esperando.';
     }, TIMEOUT_S * 1000);
   }
 
@@ -341,6 +374,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     nextBtn.disabled = false;
     skipBtn.disabled = true;
     noReactBtn.disabled = true;
+    readyBtn.disabled = true;
   }
 
   async function setLabel(label: SelfLabel): Promise<void> {
@@ -434,6 +468,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     }
     startItem();
   });
+  readyBtn.addEventListener('click', () => arm());
   nextBtn.addEventListener('click', () => {
     planIdx++;
     startItem();
