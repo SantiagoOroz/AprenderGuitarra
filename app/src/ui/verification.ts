@@ -130,9 +130,9 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
   const countdownSelect = el(
     'select',
     { attrs: { 'aria-label': 'Segundos para poner los dedos' } },
-    [5, 10, 20].map((n) => el('option', { text: `${n} s`, attrs: { value: String(n) } })),
+    [2, 3, 5, 10].map((n) => el('option', { text: `${n} s`, attrs: { value: String(n) } })),
   );
-  countdownSelect.value = '10';
+  countdownSelect.value = '3';
   const voiceNote = el('p', { className: 'muted small' });
   const startBtn = el('button', { className: 'primary', text: 'Empezar protocolo', attrs: { type: 'button' } });
   const noReactBtn = el('button', { text: 'Toqué y la app no reaccionó', attrs: { type: 'button' } });
@@ -567,9 +567,14 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     r.continuous = true;
     r.interimResults = true;
     r.onresult = (e) => {
-      for (let i = e.resultIndex; i < e.results.length; i++) onCommand(e.results[i][0].transcript);
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const heard = e.results[i][0].transcript;
+        voiceNote.textContent = `Voz activa. Oí: «${heard.trim()}»`;
+        onCommand(heard);
+      }
     };
     r.onerror = (e) => {
+      if (e.error !== 'no-speech' && e.error !== 'aborted') voiceNote.textContent = `Error de voz: ${e.error}. Se sigue con el temporizador.`;
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         voiceNote.textContent = 'El navegador no dejó usar la voz. Se seguirá con el temporizador.';
         voiceCheck.checked = false;
