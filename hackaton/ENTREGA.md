@@ -20,7 +20,7 @@ Practicá tus propias canciones en la guitarra: la app te dice en qué compás t
 ## Demo
 - Link: [completar]
 - Cómo probarla: [pasos, sin necesidad de registro]
-- Video (2–3 min): [completar]
+- Video (2 min): `hackaton/video/TabbitHop-SlayHacks.mp4` (falta subirlo a YouTube y poner el link)
 
 ## Capturas
 - [completar: 3 capturas de la app]
@@ -30,7 +30,8 @@ Practicá tus propias canciones en la guitarra: la app te dice en qué compás t
 - Instalación: [pasos]
 
 ## Qué es simulado
-- [completar: lista explícita. Si no hay nada, decirlo con esas palabras.]
+- En el video, la guitarra que escucha el modo Espera es un sonido sintetizado entregado como micrófono (lo aclara el cartel final). La app en sí no simula nada: con una guitarra real usa tu micrófono.
+- [completar si hay algo más]
 
 ## Limitaciones conocidas
 - La detección se probó con [completar: qué guitarra y en qué condiciones].
