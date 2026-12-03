@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TabbitHop — marca y pantallas de escritorio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+:root {
+  --bg: #FFF7EC; --surface: #FFFFFF; --line: #F0E2CE;
+  --fg: #1E2A4A; --muted: #5C6683;
+  --navy: #1E2A4A; --tang: #FF7A2F; --tang-d: #C24A0C; --peach: #FFE6D1;
+  --mint: #3CCB8F; --mint-d: #1F8F60; --sun: #FFD166; --sky: #8CC8FF;
+  --hero-bg: #FF7A2F; --hero-fg: #1E2A4A;
+  --font-display: 'Bricolage Grotesque', sans-serif; --font-body: Inter, system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --display-weight: 800;
+}
+.wm { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.04em; }
+.wm b { font-weight: 800; color: var(--tang-d); }
+.hero h1 b { color: #FFF7EC; font-weight: 800; }
+.hero .mark { width: 240px; height: 240px; overflow: visible; }
+
+/* Mascota */
+.faces { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.face { background: var(--bg); border: 1px solid var(--line); border-radius: 18px; padding: 16px 10px 12px; text-align: center; font-size: 13px; color: var(--muted); }
+.face svg { width: 84px; height: 84px; display: block; margin: 0 auto 8px; }
+.face b { display: block; color: var(--fg); font-size: 14px; }
+
+/* Escritorio común */
+.app { background: var(--bg); display: grid; min-height: 780px; font-size: 14px; color: var(--fg); }
+.side-nav { background: #fff; border-right: 1.5px solid var(--line); padding: 24px 16px; display: flex; flex-direction: column; gap: 4px; }
+.side-nav .brand { display: flex; align-items: center; gap: 8px; font-size: 22px; padding: 0 8px 22px; }
+.side-nav a { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 14px; text-decoration: none; font-weight: 600; color: var(--muted); }
+.side-nav a.on { background: var(--peach); color: var(--tang-d); }
+.side-nav svg { width: 20px; height: 20px; flex: none; }
+.side-nav .foot { margin-top: auto; background: var(--bg); border: 1.5px solid var(--line); border-radius: 16px; padding: 12px; display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); }
+.side-nav .foot b { color: var(--fg); display: block; font-size: 13px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: #fff; border: 1.5px solid var(--line); font: 700 13px var(--font-body); }
+.k { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin: 0 0 10px; }
+.box { background: #fff; border: 1.5px solid var(--line); border-radius: 22px; padding: 18px; }
+.cta { height: 52px; border-radius: 16px; border: 0; background: var(--tang); color: var(--navy); font: 800 17px var(--font-display); box-shadow: 0 5px 0 var(--tang-d); cursor: pointer; padding: 0 22px; }
+.cta.ghost { background: #fff; border: 2px solid var(--line); box-shadow: 0 4px 0 var(--line); font-size: 15px; }
+
+/* Pantalla Hoy */
+.home { grid-template-columns: 230px 1fr 320px; }
+.home-main { padding: 30px 34px; display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.home-head { display: flex; justify-content: space-between; align-items: flex-end; }
+.home-head h3 { font: 800 36px/1 var(--font-display); margin: 4px 0 0; letter-spacing: -0.03em; }
+.home-head p { margin: 0; color: var(--muted); }
+.route { position: relative; background: var(--peach); border-radius: 28px; padding: 10px 10px 0; overflow: hidden; }
+.route svg { display: block; width: 100%; height: auto; }
+.say { position: absolute; background: #fff; border: 2px solid var(--navy); border-radius: 18px; padding: 12px 14px; font-size: 13.5px; line-height: 1.4; box-shadow: 0 4px 0 var(--navy); }
+.say b { font-family: var(--font-display); font-size: 15px; display: block; }
+.say::after { content: ""; position: absolute; width: 14px; height: 14px; background: #fff; border-right: 2px solid var(--navy); border-bottom: 2px solid var(--navy); }
+.say.down-left::after { left: 26px; bottom: -9px; transform: rotate(45deg); }
+.say.left::after { left: -9px; top: 22px; transform: rotate(135deg); }
+.say.right::after { right: -9px; top: 58%; transform: rotate(-45deg); }
+.songs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.song { background: #fff; border: 1.5px solid var(--line); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.song .cover { height: 74px; border-radius: 14px; display: flex; align-items: flex-end; padding: 10px; font: 800 13px var(--font-display); }
+.song b { font-size: 15px; }
+.song span { color: var(--muted); font-size: 12px; }
+.bar { height: 10px; border-radius: 999px; background: #F0E2CE; overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 999px; background: var(--mint); }
+.home-side { border-left: 1.5px solid var(--line); padding: 30px 24px; display: flex; flex-direction: column; gap: 18px; background: #FFFBF5; }
+.goal { display: flex; gap: 14px; align-items: center; }
+.goal b { font: 800 22px var(--font-display); display: block; }
+.goal span { color: var(--muted); font-size: 12px; }
+.week { display: flex; justify-content: space-between; }
+.week div { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); font-weight: 600; }
+.week i { width: 30px; height: 30px; border-radius: 50%; background: #F0E2CE; display: grid; place-items: center; }
+.week i.y { background: var(--tang); }
+.week i.t { background: #fff; border: 2.5px dashed var(--tang); }
+.rev { display: flex; flex-direction: column; gap: 8px; }
+.rev a { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 14px; background: #fff; border: 1.5px solid var(--line); text-decoration: none; }
+.rev a b { display: block; font-size: 13.5px; }
+.rev a span { font-size: 12px; color: var(--muted); }
+.rev .ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; font: 800 13px var(--font-display); }
+
+/* Pantalla Práctica */
+.prac { grid-template-columns: 1fr 340px; grid-template-rows: auto 1fr; }
+.prac-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 22px; padding: 16px 28px; background: #fff; border-bottom: 1.5px solid var(--line); }
+.prac-top .back { text-decoration: none; font-weight: 700; color: var(--muted); }
+.prac-top h3 { margin: 0; font: 800 20px var(--font-display); letter-spacing: -0.02em; }
+.prac-top h3 span { color: var(--muted); font: 500 13px var(--font-body); margin-left: 8px; }
+.hops { flex: 1; display: flex; justify-content: flex-end; }
+.prac-main { padding: 26px 30px; display: flex; flex-direction: column; gap: 18px; position: relative; min-width: 0; }
+.target { display: flex; align-items: center; gap: 22px; }
+.target .note { font: 800 80px/1 var(--font-display); letter-spacing: -0.04em; }
+.target .note small { font-size: 26px; color: var(--muted); font-weight: 600; letter-spacing: 0; }
+.target p { margin: 0; color: var(--muted); font-size: 15px; }
+.target p b { color: var(--fg); }
+.fret { background: #fff; border: 1.5px solid var(--line); border-radius: 24px; padding: 14px; }
+.fret svg { display: block; width: 100%; height: auto; }
+.tabline { background: #fff; border: 1.5px solid var(--line); border-radius: 18px; padding: 14px 18px; font: 600 18px/1.5 var(--mono); white-space: pre; overflow-x: auto; color: #8C93AA; }
+.tabline .d { color: var(--mint-d); }
+.tabline .c { background: var(--tang); color: var(--navy); border-radius: 4px; }
+.coach { display: flex; align-items: flex-end; gap: 14px; margin-top: auto; }
+.coach svg { flex: none; }
+.coach .say { position: relative; max-width: 440px; margin-bottom: 30px; }
+.prac-side { border-left: 1.5px solid var(--line); background: #FFFBF5; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.seg { display: flex; flex-direction: column; gap: 6px; }
+.seg button { text-align: left; padding: 11px 14px; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; font: 600 14px var(--font-body); color: var(--muted); cursor: pointer; display: flex; justify-content: space-between; }
+.seg button.on { border-color: var(--navy); color: var(--navy); box-shadow: 0 3px 0 var(--navy); }
+.mic { display: flex; align-items: center; gap: 12px; }
+.mic .bars { display: flex; gap: 3px; align-items: flex-end; height: 34px; }
+.mic .bars i { width: 5px; border-radius: 3px; background: var(--mint); }
+.mic b { font: 800 26px var(--font-display); }
+.mic span { font-size: 12.5px; color: var(--tang-d); font-weight: 700; display: block; }
+.kv { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 1.5px solid var(--line); font-weight: 600; }
+.kv span { color: var(--muted); font-weight: 500; }
+.slider { height: 10px; border-radius: 999px; background: #F0E2CE; position: relative; margin: 4px 0 10px; }
+.slider i { position: absolute; left: 0; top: 0; bottom: 0; width: 46%; border-radius: 999px; background: var(--tang); }
+.slider i::after { content: ""; position: absolute; right: -11px; top: -6px; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid var(--navy); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="bun" viewBox="0 0 64 64">
+      <rect x="18.5" y="2" width="10" height="27" rx="5" fill="#1E2A4A" transform="rotate(-12 23.5 27)"/>
+      <rect x="35.5" y="2" width="10" height="27" rx="5" fill="#1E2A4A" transform="rotate(12 40.5 27)"/>
+      <rect x="21" y="7" width="5" height="17" rx="2.5" fill="#FFB38A" transform="rotate(-12 23.5 27)"/>
+      <rect x="38" y="7" width="5" height="17" rx="2.5" fill="#FFB38A" transform="rotate(12 40.5 27)"/>
+      <path d="M32 22 C46 22 55 29 55 38 C55 49 43 58 32 62 C21 58 9 49 9 38 C9 29 18 22 32 22 Z" fill="#FFF7EC" stroke="#1E2A4A" stroke-width="1.6"/>
+      <g stroke="#E3D2BC" stroke-width="1"><line x1="12" y1="33" x2="52" y2="33"/><line x1="10.5" y1="39" x2="53.5" y2="39"/><line x1="12" y1="45" x2="52" y2="45"/></g>
+      <circle cx="24.5" cy="37" r="3" fill="#1E2A4A"/><circle cx="39.5" cy="37" r="3" fill="#1E2A4A"/>
+      <circle cx="25.4" cy="36" r="1" fill="#fff"/><circle cx="40.4" cy="36" r="1" fill="#fff"/>
+      <path d="M29 45 Q32 48 35 45" fill="none" stroke="#1E2A4A" stroke-width="2" stroke-linecap="round"/>
+      <ellipse cx="32" cy="42.5" rx="2.6" ry="1.8" fill="#FF7A2F"/>
+    </symbol>
+    <symbol id="bun-joy" viewBox="0 0 64 64">
+      <rect x="18.5" y="2" width="10" height="27" rx="5" fill="#1E2A4A" transform="rotate(-22 23.5 27)"/>
+      <rect x="35.5" y="2" width="10" height="27" rx="5" fill="#1E2A4A" transform="rotate(22 40.5 27)"/>
+      <rect x="21" y="7" width="5" height="17" rx="2.5" fill="#FFB38A" transform="rotate(-22 23.5 27)"/>
+      <rect x="38" y="7" width="5" height="17" rx="2.5" fill="#FFB38A" transform="rotate(22 40.5 27)"/>
+      <path d="M32 22 C46 22 55 29 55 38 C55 49 43 58 32 62 C21 58 9 49 9 38 C9 29 18 22 32 22 Z" fill="#FFF7EC" stroke="#1E2A4A" stroke-width="1.6"/>
+      <g stroke="#E3D2BC" stroke-width="1"><line x1="12" y1="33" x2="52" y2="33"/><line x1="12" y1="45" x2="52" y2="45"/></g>
+      <path d="M21 38 Q24.5 33.5 28 38" fill="none" stroke="#1E2A4A" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M36 38 Q39.5 33.5 43 38" fill="none" stroke="#1E2A4A" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M27 45 Q32 52 37 45 Z" fill="#1E2A4A"/>
+      <circle cx="18" cy="44" r="3" fill="#FFB38A" opacity=".7"/><circle cx="46" cy="44" r="3" fill="#FFB38A" opacity=".7"/>
+    </symbol>
+    <symbol id="bun-hmm" viewBox="0 0 64 64">
+      <rect x="18.5" y="2" width="10" height="27" rx="5" fill="#1E2A4A" transform="rotate(-12 23.5 27)"/>
+      <path d="M36 26 L44 8 Q48 2 52 6 Q55 10 50 14 L42 28 Z" fill="#1E2A4A"/>
+      <rect x="21" y="7" width="5" height="17" rx="2.5" fill="#FFB38A" transform="rotate(-12 23.5 27)"/>
+      <path d="M32 22 C46 22 55 29 55 38 C55 49 43 58 32 62 C21 58 9 49 9 38 C9 29 18 22 32 22 Z" fill="#FFF7EC" stroke="#1E2A4A" stroke-width="1.6"/>
+      <g stroke="#E3D2BC" stroke-width="1"><line x1="12" y1="33" x2="52" y2="33"/><line x1="10.5" y1="39" x2="53.5" y2="39"/><line x1="12" y1="45" x2="52" y2="45"/></g>
+      <circle cx="26" cy="35.5" r="3" fill="#1E2A4A"/><circle cx="41" cy="35.5" r="3" fill="#1E2A4A"/>
+      <line x1="21" y1="30" x2="28" y2="29" stroke="#1E2A4A" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M29 47 L36 46" fill="none" stroke="#1E2A4A" stroke-width="2" stroke-linecap="round"/>
+      <ellipse cx="32" cy="42.5" rx="2.6" ry="1.8" fill="#FF7A2F"/>
+    </symbol>
+    <symbol id="bun-sleep" viewBox="0 0 64 64">
+      <rect x="14" y="10" width="10" height="27" rx="5" fill="#1E2A4A" transform="rotate(-60 19 30)"/>
+      <rect x="40" y="10" width="10" height="27" rx="5" fill="#1E2A4A" transform="rotate(60 45 30)"/>
+      <path d="M32 22 C46 22 55 29 55 38 C55 49 43 58 32 62 C21 58 9 49 9 38 C9 29 18 22 32 22 Z" fill="#FFF7EC" stroke="#1E2A4A" stroke-width="1.6"/>
+      <g stroke="#E3D2BC" stroke-width="1"><line x1="12" y1="33" x2="52" y2="33"/><line x1="12" y1="45" x2="52" y2="45"/></g>
+      <path d="M21 37 Q24.5 40 28 37" fill="none" stroke="#1E2A4A" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M36 37 Q39.5 40 43 37" fill="none" stroke="#1E2A4A" stroke-width="2.2" stroke-linecap="round"/>
+      <ellipse cx="32" cy="44" rx="2.6" ry="1.8" fill="#FF7A2F"/>
+      <text x="50" y="18" font-family="Bricolage Grotesque, sans-serif" font-weight="800" font-size="12" fill="#5C6683">z</text>
+      <text x="56" y="10" font-family="Bricolage Grotesque, sans-serif" font-weight="800" font-size="8" fill="#5C6683">z</text>
+    </symbol>
+  </defs>
+</svg>
+
+<nav class="top"><a href="index.html">← Todas las propuestas</a><span>Dirección elegida</span></nav>
+<main class="wrap">
+
+<section class="hero">
+  <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Logo de TabbitHop: el conejo-púa saltando">
+    <path d="M-30 58 Q-12 20 8 44" fill="none" stroke="#1E2A4A" stroke-width="1.6" stroke-dasharray="2.5 3.5" stroke-linecap="round" opacity=".55"/>
+    <ellipse cx="32" cy="66" rx="16" ry="2.5" fill="#1E2A4A" opacity=".15"/>
+    <use href="#bun" x="0" y="0" width="64" height="64"/>
+  </svg>
+  <div>
+    <p class="kicker" style="color: #1E2A4A; opacity: .75">Dirección elegida · versión escritorio</p>
+    <h1>tabbit<b>hop</b></h1>
+    <p class="tagline">Saltito a saltito, de la tab a la canción.</p>
+    <p class="meaning"><b>Tab + rabbit + hop</b> (tablatura + conejo + saltito). "Hop" lo diferencia de otros proyectos llamados Tabbit y además describe el método: cada ejercicio es un salto corto en la ruta del día. La mascota se llama <b>Hop</b>: siempre está en pantalla, te dice qué toca ahora y reacciona a cómo te sale.</p>
+  </div>
+</section>
+
+<section class="sheet">
+  <div class="card span-8">
+    <p class="kicker">Paleta</p>
+    <div class="swatches">
+      <div class="sw"><i style="background:#FF7A2F"></i><b>Mandarina</b><span>#FF7A2F</span></div>
+      <div class="sw"><i style="background:#1E2A4A"></i><b>Marino</b><span>#1E2A4A</span></div>
+      <div class="sw"><i style="background:#3CCB8F"></i><b>Brote</b><span>#3CCB8F</span></div>
+      <div class="sw"><i style="background:#FFD166"></i><b>Sol</b><span>#FFD166</span></div>
+      <div class="sw"><i style="background:#FFF7EC"></i><b>Crema</b><span>#FFF7EC</span></div>
+    </div>
+    <p class="type-notes" style="margin-top: 14px">Texto sobre crema: Marino. Para texto naranja sobre claro usar <b style="color:#C24A0C">#C24A0C</b>, y para texto verde <b style="color:#1F8F60">#1F8F60</b>: los tonos vivos quedan para fondos, puntos y botones.</p>
+  </div>
+  <div class="card span-4">
+    <p class="kicker">Tipografía</p>
+    <div class="type-sample">Aa Sol</div>
+    <p class="type-notes">Bricolage Grotesque, títulos, botones y números · Inter, textos · <span style="font-family: var(--mono)">JetBrains Mono, tabs</span></p>
+  </div>
+  <div class="card span-7">
+    <p class="kicker">Hop, la mascota</p>
+    <div class="faces">
+      <div class="face"><svg aria-hidden="true"><use href="#bun"/></svg><b>Atento</b>escuchando lo que tocas</div>
+      <div class="face"><svg aria-hidden="true"><use href="#bun-joy"/></svg><b>¡Bien!</b>nota limpia o pasada perfecta</div>
+      <div class="face"><svg aria-hidden="true"><use href="#bun-hmm"/></svg><b>Casi…</b>da una pista concreta</div>
+      <div class="face"><svg aria-hidden="true"><use href="#bun-sleep"/></svg><b>Descansando</b>en pausa o meta cumplida</div>
+    </div>
+  </div>
+  <div class="card span-5">
+    <p class="kicker">Ícono de app y logo</p>
+    <div class="icons" style="margin-bottom: 16px">
+      <svg width="104" height="104" viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="28" fill="#FF7A2F"/><use href="#bun" x="16" y="16" width="88" height="88"/></svg>
+      <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#1E2A4A"/><rect x="18.5" y="6" width="9" height="24" rx="4.5" fill="#FF7A2F" transform="rotate(-12 23 30)"/><rect x="36.5" y="6" width="9" height="24" rx="4.5" fill="#FF7A2F" transform="rotate(12 41 30)"/><path d="M32 26 C43 26 50 31 50 39 C50 48 40 55 32 58 C24 55 14 48 14 39 C14 31 21 26 32 26 Z" fill="#FFF7EC"/></svg>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#FF7A2F"/><rect x="9" y="3" width="5" height="13" rx="2.5" fill="#1E2A4A" transform="rotate(-12 11.5 16)"/><rect x="18" y="3" width="5" height="13" rx="2.5" fill="#1E2A4A" transform="rotate(12 20.5 16)"/><path d="M16 13 C22 13 26 16 26 20 C26 25 21 28 16 30 C11 28 6 25 6 20 C6 16 10 13 16 13 Z" fill="#FFF7EC"/></svg>
+    </div>
+    <div class="variants" style="grid-template-columns: 1fr 1fr">
+      <div class="variant" style="background:#FFF7EC; color:#1E2A4A; font-size: 26px"><svg width="36" height="36" aria-hidden="true"><use href="#bun"/></svg>tabbit<span style="color:#C24A0C">hop</span></div>
+      <div class="variant" style="background:#1E2A4A; color:#FFF7EC; font-size: 26px"><svg width="36" height="36" aria-hidden="true"><use href="#bun"/></svg>tabbit<span style="color:#FF7A2F">hop</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= HOY ======================= -->
+<div class="screen-head">
+  <div><p class="kicker">Pantalla 1 · escritorio</p><h2>Hoy: la ruta saltito a saltito</h2></div>
+  <p>Al abrir la app, Hop está parado en el ejercicio que toca ahora. Los saltos punteados unen lo que ya hiciste con lo que viene. A la derecha, la meta del día, la racha y lo que conviene repasar.</p>
+</div>
+
+<div class="device">
+  <div class="chrome"><i></i><i></i><i></i></div>
+  <div class="app home">
+    <nav class="side-nav" aria-label="Secciones">
+      <span class="brand wm"><svg width="34" height="34" aria-hidden="true"><use href="#bun"/></svg>tabbit<b>hop</b></span>
+      <a href="#" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9H4z"/></svg>Hoy</a>
+      <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 4v16M10 4v16M15 4l5 16"/></svg>Canciones</a>
+      <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>Práctica</a>
+      <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3c2 4 6 5 6 10a6 6 0 0 1-12 0c0-3 2-4 2-6 2 1 3 2 4 4 0-3 0-5 0-8z"/></svg>Calentamiento</a>
+      <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-3M12 3v2"/></svg>Entrenadores</a>
+      <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 19h16M7 15l4-4 3 3 5-6"/></svg>Progreso</a>
+      <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Micrófono</a>
+      <div class="foot"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#3CCB8F"/><path d="M7 12l3 3 7-7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Micrófono listo</b>calibrado · 18 ms</div></div>
+    </nav>
+
+    <section class="home-main">
+      <div class="home-head">
+        <div><p>Miércoles 3 de diciembre</p><h3>Tu ruta de hoy</h3></div>
+        <div style="display:flex; gap:8px">
+          <span class="chip"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c2 4 7 6 7 12a7 7 0 0 1-14 0c0-3 2-5 3-7 1 2 2 3 4 3-1-3-1-5 0-8z" fill="#FF7A2F"/></svg>12 días seguidos</span>
+          <span class="chip">4 saltos · 20 min</span>
+        </div>
+      </div>
+
+      <div class="route">
+        <svg viewBox="0 0 680 330" role="img" aria-label="Ruta del día: calentamiento y cambios de acordes hechos, Intro en Mi menor ahora, rasgueo nuevo bloqueado">
+          <g fill="#FFD9BC"><ellipse cx="120" cy="330" rx="200" ry="44"/><ellipse cx="520" cy="335" rx="260" ry="50"/></g>
+          <g fill="none" stroke-linecap="round" stroke-width="3" stroke-dasharray="2 9">
+            <path d="M80 250 Q160 110 240 200" stroke="#1E2A4A"/>
+            <path d="M240 200 Q330 80 420 250" stroke="#1E2A4A"/>
+            <path d="M420 250 Q510 100 600 190" stroke="#C9B9A3"/>
+          </g>
+          <g font-family="Inter, sans-serif" font-weight="700" font-size="13" fill="#1E2A4A" text-anchor="middle">
+            <circle cx="80" cy="258" r="30" fill="#1F8F60"/><circle cx="80" cy="250" r="30" fill="#3CCB8F"/>
+            <path d="M68 250l8 8 15-16" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <text x="80" y="302">Calentamiento</text><text x="80" y="318" font-weight="500" fill="#5C6683">escalas · 5 min</text>
+
+            <circle cx="240" cy="208" r="30" fill="#1F8F60"/><circle cx="240" cy="200" r="30" fill="#3CCB8F"/>
+            <path d="M228 200l8 8 15-16" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <text x="240" y="252">Em → C en 60 s</text><text x="240" y="268" font-weight="500" fill="#5C6683">récord: 24</text>
+
+            <circle cx="420" cy="250" r="54" fill="#FF7A2F" opacity=".18"/>
+            <circle cx="420" cy="259" r="38" fill="#C24A0C"/><circle cx="420" cy="250" r="38" fill="#FF7A2F"/>
+            <path d="M411 236 L433 250 L411 264 Z" fill="#1E2A4A"/>
+            <text x="420" y="316" font-size="14">Intro en Mi menor</text>
+
+            <circle cx="600" cy="198" r="30" fill="#D6C8B3"/><circle cx="600" cy="190" r="30" fill="#EADFCF"/>
+            <rect x="590" y="187" width="20" height="15" rx="3" fill="#B9A88F"/><path d="M594 187v-5a6 6 0 0 1 12 0v5" fill="none" stroke="#B9A88F" stroke-width="3"/>
+            <text x="600" y="242" fill="#5C6683">Rasgueo nuevo</text>
+          </g>
+          <ellipse cx="420" cy="211" rx="22" ry="4" fill="#1E2A4A" opacity=".18"/>
+          <use href="#bun" x="378" y="128" width="84" height="84"/>
+        </svg>
+        <div class="say right" style="left: 14%; top: 5%; width: 40%">
+          <b>Ahora: Intro en Mi menor</b>
+          Compases 1 a 8, al 70 %. Hoy la tocamos en "Espera la nota" y, si sale limpia, saltamos a tocarla con la pista.
+        </div>
+      </div>
+
+      <div>
+        <p class="k">Tus canciones</p>
+        <div class="songs">
+          <div class="song"><div class="cover" style="background:#1E2A4A; color:#FFD166">Em · C · G · D</div><b>Intro en Mi menor</b><div class="bar"><i style="width:62%"></i></div><span>62 % · 3 secciones de 5</span></div>
+          <div class="song"><div class="cover" style="background:#3CCB8F; color:#1E2A4A">Am · F · C · G</div><b>Balada en La menor</b><div class="bar"><i style="width:35%"></i></div><span>35 % · falta el puente</span></div>
+          <div class="song"><div class="cover" style="background:#FFD166; color:#1E2A4A">riff · 120 BPM</div><b>Riff de rock</b><div class="bar"><i style="width:88%"></i></div><span>88 % · al 95 % de velocidad</span></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="home-side">
+      <div class="box goal">
+        <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="#F0E2CE" stroke-width="8"/><circle cx="32" cy="32" r="26" fill="none" stroke="#FF7A2F" stroke-width="8" stroke-linecap="round" stroke-dasharray="98 164" transform="rotate(-90 32 32)"/></svg>
+        <div><b>12 de 20 min</b><span>2 saltos hechos, quedan 2</span></div>
+      </div>
+      <div>
+        <p class="k">Esta semana</p>
+        <div class="week">
+          <div><i class="y"></i>L</div><div><i class="y"></i>M</div><div><i class="t"></i>X</div><div><i></i>J</div><div><i></i>V</div><div><i></i>S</div><div><i></i>D</div>
+        </div>
+      </div>
+      <div>
+        <p class="k">Para repasar</p>
+        <div class="rev">
+          <a href="#"><span class="ico" style="background:#FFE6D1; color:#C24A0C">F</span><div><b>Cejilla de Fa</b><span>la 2ª cuerda suena apagada</span></div></a>
+          <a href="#"><span class="ico" style="background:#E3F7EE; color:#1F8F60">5ª</span><div><b>Notas en la 5ª cuerda</b><span>toca repasar hoy</span></div></a>
+          <a href="#"><span class="ico" style="background:#E6F1FF; color:#1E2A4A">♩</span><div><b>Rasgueo abajo-arriba</b><span>se adelanta en el 3</span></div></a>
+        </div>
+      </div>
+      <button class="cta" style="margin-top:auto">Seguir la ruta</button>
+    </aside>
+  </div>
+</div>
+
+<!-- ======================= PRÁCTICA ======================= -->
+<div class="screen-head">
+  <div><p class="kicker">Pantalla 2 · escritorio</p><h2>Práctica guiada: espera la nota</h2></div>
+  <p>Arriba, los saltitos de la sección: cada nota es un salto y Hop avanza contigo. El diapasón grande muestra dónde va el dedo, la tab debajo sigue el recorrido, y Hop da pistas concretas según lo que oye el micrófono.</p>
+</div>
+
+<div class="device">
+  <div class="chrome"><i></i><i></i><i></i></div>
+  <div class="app prac">
+    <header class="prac-top">
+      <a href="#" class="back">← Ruta</a>
+      <h3>Intro en Mi menor<span>compases 1–8 · 70 %</span></h3>
+      <div class="hops">
+        <svg width="520" height="48" viewBox="0 0 520 48" role="img" aria-label="Progreso de la sección: nota 7 de 12">
+          <g fill="none" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round">
+            <path d="M12 38 Q32 14 52 38" stroke="#1E2A4A"/><path d="M52 38 Q72 14 92 38" stroke="#1E2A4A"/><path d="M92 38 Q112 14 132 38" stroke="#1E2A4A"/><path d="M132 38 Q152 14 172 38" stroke="#1E2A4A"/><path d="M172 38 Q192 14 212 38" stroke="#1E2A4A"/><path d="M212 38 Q232 14 252 38" stroke="#1E2A4A"/>
+            <path d="M252 38 Q272 14 292 38" stroke="#C9B9A3"/><path d="M292 38 Q312 14 332 38" stroke="#C9B9A3"/><path d="M332 38 Q352 14 372 38" stroke="#C9B9A3"/><path d="M372 38 Q392 14 412 38" stroke="#C9B9A3"/><path d="M412 38 Q432 14 452 38" stroke="#C9B9A3"/>
+          </g>
+          <g fill="#3CCB8F"><circle cx="12" cy="38" r="6"/><circle cx="52" cy="38" r="6"/><circle cx="92" cy="38" r="6"/><circle cx="132" cy="38" r="6" fill="#FFD166"/><circle cx="172" cy="38" r="6"/><circle cx="212" cy="38" r="6"/></g>
+          <g fill="#EADFCF"><circle cx="292" cy="38" r="6"/><circle cx="332" cy="38" r="6"/><circle cx="372" cy="38" r="6"/><circle cx="412" cy="38" r="6"/><circle cx="452" cy="38" r="6"/></g>
+          <circle cx="252" cy="38" r="8" fill="#FF7A2F"/>
+          <use href="#bun" x="236" y="-2" width="32" height="32"/>
+          <text x="476" y="43" font-family="Inter, sans-serif" font-weight="700" font-size="13" fill="#1E2A4A">7/12</text>
+        </svg>
+      </div>
+    </header>
+
+    <section class="prac-main">
+      <div class="target">
+        <div class="note">Sol <small>G2</small></div>
+        <div>
+          <p><b>6ª cuerda, traste 3</b> · dedo 3</p>
+          <p>Después: Si en la 5ª cuerda, traste 2</p>
+        </div>
+      </div>
+
+      <div class="fret">
+        <svg viewBox="0 0 780 230" role="img" aria-label="Diapasón: la nota objetivo es la sexta cuerda en el traste 3; la siguiente, la quinta cuerda en el traste 2">
+          <rect x="40" y="16" width="730" height="190" rx="12" fill="#6B4226"/>
+          <rect x="34" y="16" width="10" height="190" rx="3" fill="#F3E7D3"/>
+          <g fill="#C9B28A"><rect x="134" y="16" width="4" height="190"/><rect x="230" y="16" width="4" height="190"/><rect x="326" y="16" width="4" height="190"/><rect x="422" y="16" width="4" height="190"/><rect x="518" y="16" width="4" height="190"/><rect x="614" y="16" width="4" height="190"/><rect x="710" y="16" width="4" height="190"/></g>
+          <g fill="#8C6243"><circle cx="278" cy="111" r="8"/><circle cx="470" cy="111" r="8"/><circle cx="662" cy="111" r="8"/></g>
+          <g stroke="#E9D3AE"><line x1="40" y1="34" x2="770" y2="34" stroke-width="1.2"/><line x1="40" y1="65" x2="770" y2="65" stroke-width="1.5"/><line x1="40" y1="96" x2="770" y2="96" stroke-width="2"/><line x1="40" y1="127" x2="770" y2="127" stroke-width="2.5"/><line x1="40" y1="158" x2="770" y2="158" stroke-width="3"/><line x1="40" y1="189" x2="770" y2="189" stroke-width="3.6"/></g>
+          <g font-family="Inter, sans-serif" font-weight="700" font-size="12" fill="#E9D3AE" text-anchor="end"><text x="26" y="38">e</text><text x="26" y="69">B</text><text x="26" y="100">G</text><text x="26" y="131">D</text><text x="26" y="162">A</text><text x="26" y="193">E</text></g>
+          <g font-family="Inter, sans-serif" font-weight="600" font-size="12" fill="#5C6683" text-anchor="middle"><text x="88" y="226">1</text><text x="184" y="226">2</text><text x="280" y="226">3</text><text x="376" y="226">4</text><text x="472" y="226">5</text><text x="568" y="226">6</text><text x="664" y="226">7</text></g>
+          <circle cx="184" cy="158" r="15" fill="none" stroke="#FFF7EC" stroke-width="2.5" stroke-dasharray="4 4"/>
+          <text x="184" y="163" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="13" fill="#FFF7EC">2</text>
+          <circle cx="280" cy="189" r="30" fill="#FF7A2F" opacity=".3"/>
+          <circle cx="280" cy="189" r="19" fill="#FF7A2F" stroke="#FFF7EC" stroke-width="3"/>
+          <text x="280" y="195" text-anchor="middle" font-family="Bricolage Grotesque, sans-serif" font-weight="800" font-size="17" fill="#1E2A4A">3</text>
+        </svg>
+      </div>
+
+      <div class="tabline" aria-label="Tablatura de la sección">e |<span class="d">-----0-----</span>|-----------|
+B |<span class="d">---0---0---</span>|---0-------|
+G |<span class="d">-0-------0-</span>|-0---------|
+D |<span class="d">-----------</span>|-----------|
+A |<span class="d">-----------</span>|-------2---|
+E |<span class="d">0----------</span>|<span class="c">3</span>----------|</div>
+
+      <div class="coach">
+        <svg width="112" height="112" aria-hidden="true"><use href="#bun-hmm"/></svg>
+        <div class="say left">
+          <b>Casi: oigo un La.</b>
+          Estás dos trastes más arriba. Baja al traste 3 y apoya el dedo justo detrás del metal: así suena limpio con menos fuerza.
+        </div>
+      </div>
+    </section>
+
+    <aside class="prac-side">
+      <div>
+        <p class="k">Modo</p>
+        <div class="seg">
+          <button class="on">Espera la nota <span>●</span></button>
+          <button>Tocar con la pista</button>
+          <button>Entrenador de velocidad</button>
+          <button>Solo escuchar</button>
+        </div>
+      </div>
+      <div class="box">
+        <p class="k">Escuchando</p>
+        <div class="mic">
+          <div class="bars"><i style="height:30%"></i><i style="height:60%"></i><i style="height:100%"></i><i style="height:80%"></i><i style="height:50%"></i><i style="height:30%"></i></div>
+          <div><b>A2</b><span>esperaba G2 · 2 trastes arriba</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="kv"><span>Velocidad</span>70 %</div>
+        <div class="slider"><i></i></div>
+        <div class="kv"><span>Metrónomo</span>84 BPM</div>
+        <div class="kv"><span>Bucle</span>compases 1–8</div>
+        <div class="kv"><span>Guitarra original</span>silenciada</div>
+      </div>
+      <div style="margin-top:auto; display:flex; flex-direction:column; gap:10px">
+        <button class="cta ghost">Escuchar cómo suena</button>
+        <button class="cta">Saltar esta nota</button>
+      </div>
+    </aside>
+  </div>
+</div>
+</main>
+<footer class="wrap">TabbitHop · propuesta de marca para AprenderGuitarra</footer>
+</body>
+</html>
