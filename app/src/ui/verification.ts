@@ -12,7 +12,7 @@ import { makeZip } from '../export/zipStore';
 import { CHORD_VOICINGS, type ChordName } from '../music/chords';
 import { midiToName } from '../music/notes';
 import { isRealStrum } from '../music/strum';
-import { verifyChord, verifyNote } from '../music/verify';
+import { verifyChord, verifyNote, weakDistinctHint } from '../music/verify';
 import type { DiagTrial } from '../practice/diagTypes';
 import { analyzeChord, analyzeNote, classifyTrial, type SelfLabel, type Verdict } from '../practice/oracle';
 import { buildPlan, CATEGORY_LABEL, MODES, type Category, type Mode, type PlanItem } from '../practice/protocol';
@@ -113,6 +113,8 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
   let gate = 0.001;
   let appVerdict: { ok: boolean; top1: string | null; scores: { chord: string; score: number }[]; detectedMidi: number | null; cents: number | null } | null = null;
   let lastId: number | null = null;
+  /** Why the live detector rejected the last chord, when it was the note that tells two chords apart. */
+  let appHint: string | null = null;
   let timeoutTimer: number | undefined;
   let countdownTimer: number | undefined;
   let advanceTimer: number | undefined;
@@ -302,6 +304,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     readings = [];
     recentRms = [];
     appVerdict = null;
+    appHint = null;
     const now = mic?.context.currentTime ?? 0;
     armedAt = now + ARM_DELAY_S;
     window.setTimeout(() => {
@@ -318,6 +321,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     const { chordMargin, toleranceCents } = getSettings();
     if (item.kind === 'chord') {
       const v = verifyChord(item.expected as ChordName, chromaFrames, { margin: chordMargin });
+      appHint = v.weakDistinct ? weakDistinctHint(item.expected as ChordName, v.weakDistinct) : null;
       appVerdict = {
         ok: v.ok,
         top1: v.scores[0]?.chord ?? null,
@@ -412,6 +416,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
       const strings = r.oracle.ratios.map((x, i) => (x === null ? `${names[i]}:-` : `${names[i]}:${r.oracle.missingStrings.includes(6 - i) ? '✗' : r.oracle.uncertainStrings.includes(6 - i) ? '?' : '✓'}`));
       lines.push(`Audio, cuerdas: ${strings.join(' ')}`);
       lines.push(`Notas ajenas: ${Math.round((r.oracle.extraRatio ?? 0) * 100)} %  ·  ataque nuevo: ${r.oracle.attackRatio ?? '—'}×${r.oracle.prevResidual !== null ? `  ·  parecido al anterior: ${r.oracle.prevResidual}` : ''}`);
+      if (appHint && !noOnset) lines.push(appHint);
       if (r.app.scores.length) lines.push(`Ranking app: ${r.app.scores.slice(0, 3).map((s) => `${s.chord} ${s.score}`).join(' · ')}`);
     } else {
       lines.push(`Audio: pico a ${r.oracle.peakFreq ?? '—'} Hz (${r.oracle.cents ?? '—'} cents), nota dominante ${r.oracle.dominantMidi === null ? '—' : midiToName(r.oracle.dominantMidi)}`);

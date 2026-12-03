@@ -3,7 +3,7 @@ import { FRAME_SIZE } from '../../audio/mic';
 import { chromaFromSamples } from '../../dsp/chroma';
 import { ALL_CHORDS, PHASE1_CHORDS, type ChordName } from '../../music/chords';
 import { isRealStrum } from '../../music/strum';
-import { verifyChord } from '../../music/verify';
+import { verifyChord, weakDistinctHint } from '../../music/verify';
 import { getSettings } from '../../settings';
 import { getLatencyMs, readJSON, writeJSON } from '../../storage';
 import { el, type AppContext } from '../shared';
@@ -196,7 +196,7 @@ export function mountChordChanges(root: HTMLElement, app: AppContext): TrainerHa
       showNow(expected());
     } else {
       status.className = 'feedback bad';
-      status.textContent = `Sonó ${v.scores[0].chord} (toca ${want})`;
+      status.textContent = v.weakDistinct ? weakDistinctHint(want, v.weakDistinct) : `Sonó ${v.scores[0].chord} (toca ${want})`;
     }
   }
 

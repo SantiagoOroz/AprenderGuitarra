@@ -191,7 +191,9 @@ export function analyzeNote(clip: Float32Array, sr: number, onsetIdx: number, ta
   let good: boolean | null;
   if (ratio <= ABSENT_RATIO) good = false;
   else if (ratio < PRESENT_RATIO) good = null;
-  else good = dominantMidi === targetMidi || near.mag * 2 >= domMag;
+  // Low strings often sound their octave (or 12th) louder than the fundamental: with the fundamental
+  // present, a dominant harmonic of the target is still the target note.
+  else good = [0, 12, 19, 24].includes(dominantMidi - targetMidi) || near.mag * 2 >= domMag;
   return { ratio, peakFreq: near.freq, cents, dominantMidi, good };
 }
 

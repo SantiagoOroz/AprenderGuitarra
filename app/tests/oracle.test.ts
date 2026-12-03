@@ -71,6 +71,16 @@ describe('oracle', () => {
     expect(Math.abs(good.cents ?? 99)).toBeLessThan(5);
     expect(analyzeNote(mk(n + 1), SR, SR, n).good).toBe(false);
   });
+
+  it('notes: a low string whose octave is louder than the fundamental is still the target', () => {
+    const n = 40; // E2
+    const c = new Float32Array(3 * SR);
+    addInto(c, harmonicTone(midiToFreq(n), SR, 2 * SR, { amp: 0.05, harmonics: 1, tau: 1 }), SR);
+    addInto(c, harmonicTone(midiToFreq(n + 12), SR, 2 * SR, { amp: 0.3, harmonics: 3, tau: 1 }), SR);
+    const r = analyzeNote(c, SR, SR, n);
+    expect(r.dominantMidi).toBe(n + 12);
+    expect(r.good).toBe(true);
+  });
 });
 
 describe('classifyTrial', () => {

@@ -3,7 +3,7 @@ import { FRAME_SIZE } from '../audio/mic';
 import { chromaFromSamples } from '../dsp/chroma';
 import { CHORD_VOICINGS, mostSimilarChord, PHASE1_CHORDS, type ChordName } from '../music/chords';
 import { isRealStrum } from '../music/strum';
-import { verifyChord } from '../music/verify';
+import { verifyChord, weakDistinctHint } from '../music/verify';
 import { getSettings } from '../settings';
 import { appendResult, getLatencyMs, loadResults, type ChordTrialResult } from '../storage';
 import { el, percentText, randomItem, type AppContext } from './shared';
@@ -209,7 +209,7 @@ export function mountChordTest(root: HTMLElement, app: AppContext): void {
       status.className = `feedback ${v.ok ? 'good' : 'bad'}`;
       status.textContent = v.ok
         ? `Correcto: ${target} (puesto ${v.rank}, margen aceptado ${chordMargin})`
-        : `Fallo: esperado ${target}, mejor candidato ${top.chord}`;
+        : `Fallo: esperado ${target}, mejor candidato ${top.chord}${v.weakDistinct ? `. ${weakDistinctHint(target, v.weakDistinct)}` : ''}`;
     }
     ranking.replaceChildren(
       ...v.scores.slice(0, 3).map((s) =>

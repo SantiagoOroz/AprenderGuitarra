@@ -1,7 +1,7 @@
 import { averageChroma } from '../dsp/chroma';
 import type { PitchReading } from '../dsp/pitch';
-import { centsOff, DEFAULT_A4, freqToMidi } from './notes';
-import { ALL_CHORDS, rankChords, type ChordName, type ChordScore } from './chords';
+import { centsOff, DEFAULT_A4, freqToMidi, NOTE_NAMES_ES, OPEN_STRING_MIDI, pitchClass, type StringNumber } from './notes';
+import { ALL_CHORDS, CHORD_TEMPLATES, CHORD_VOICINGS, rankChords, type ChordName, type ChordScore } from './chords';
 import { median } from '../dsp/stats';
 
 /*
@@ -93,11 +93,36 @@ export interface VerifyChordResult {
   rank: number;
   /** Full ranking, best first. */
   scores: ChordScore[];
+  /**
+   * Set when the cosine score was close enough but the note that tells the expected chord apart
+   * from a near rival (e.g. F in Dm vs F# in D) was too weak: that rival and the string that
+   * should sound the missing note (1 = high e).
+   */
+  weakDistinct: { rival: ChordName; pitchClass: number; string: number | null } | null;
+}
+
+/** Strongest normalized chroma among the note(s) of the expected chord the rival lacks must be at least this. */
+const DISTINCT_MIN = 0.05;
+/** ...and this many times the strongest note of the rival the expected chord lacks. */
+const DISTINCT_RATIO = 1.5;
+
+/** String (1 = high e) of the expected voicing that sounds this pitch class (the highest one). */
+function stringForPitchClass(chord: ChordName, pc: number): number | null {
+  const frets = CHORD_VOICINGS[chord];
+  for (let idx = frets.length - 1; idx >= 0; idx--) {
+    const fret = frets[idx];
+    const string = (6 - idx) as StringNumber;
+    if (fret !== null && pitchClass(OPEN_STRING_MIDI[string] + fret) === pc) return string;
+  }
+  return null;
 }
 
 /**
  * Averages the chroma frames (taken 150-400 ms after the onset by the caller) and checks
- * whether the expected chord is top-1 or within `margin` of the top-1 score.
+ * whether the expected chord is top-1 or within `margin` of the top-1 score. Cosine alone
+ * cannot tell apart chords that share all but one note (D/Dm, A/Am, Em/G): for every rival
+ * ranked above or within `margin` of the expected chord, the note(s) only the expected chord
+ * has must also clearly beat the note(s) only the rival has.
  */
 export function verifyChord(
   expected: ChordName,
@@ -105,13 +130,43 @@ export function verifyChord(
   options: VerifyChordOptions = {},
 ): VerifyChordResult {
   const margin = options.margin ?? 0.05;
-  if (chromaFrames.length === 0) return { ok: false, rank: 0, scores: [] };
+  if (chromaFrames.length === 0) return { ok: false, rank: 0, scores: [], weakDistinct: null };
 
-  const scores = rankChords(averageChroma(chromaFrames), ALL_CHORDS);
+  const chroma = averageChroma(chromaFrames);
+  const scores = rankChords(chroma, ALL_CHORDS);
   const idx = scores.findIndex((s) => s.chord === expected);
   const rank = idx + 1;
   const topScore = scores[0].score;
   const expectedScore = scores[idx].score;
-  const ok = rank === 1 || topScore - expectedScore <= margin + EPS;
-  return { ok, rank, scores };
+  if (!(rank === 1 || topScore - expectedScore <= margin + EPS)) return { ok: false, rank, scores, weakDistinct: null };
+
+  const peak = Math.max(...chroma);
+  if (peak <= 0) return { ok: false, rank, scores, weakDistinct: null };
+  const mine = CHORD_TEMPLATES[expected];
+  for (const rival of scores) {
+    if (rival.chord === expected || rival.score < expectedScore - margin - EPS) continue;
+    const theirs = CHORD_TEMPLATES[rival.chord];
+    let own = 0;
+    let ownPc = -1;
+    let other = 0;
+    for (let pc = 0; pc < 12; pc++) {
+      const v = chroma[pc] / peak;
+      if (mine[pc] > 0 && theirs[pc] === 0 && v >= own) {
+        own = v;
+        ownPc = pc;
+      }
+      if (theirs[pc] > 0 && mine[pc] === 0) other = Math.max(other, v);
+    }
+    if (ownPc >= 0 && (own < DISTINCT_MIN || own < DISTINCT_RATIO * other)) {
+      return { ok: false, rank, scores, weakDistinct: { rival: rival.chord, pitchClass: ownPc, string: stringForPitchClass(expected, ownPc) } };
+    }
+  }
+  return { ok: true, rank, scores, weakDistinct: null };
+}
+
+/** Spanish hint for a rejection caused by a weak distinguishing note, e.g. for Dm vs D. */
+export function weakDistinctHint(expected: ChordName, w: NonNullable<VerifyChordResult['weakDistinct']>): string {
+  const note = NOTE_NAMES_ES[w.pitchClass];
+  const where = w.string === null ? '' : ` (cuerda ${w.string})`;
+  return `No se oye bien el ${note}${where}: es la nota que diferencia ${expected} de ${w.rival}.`;
 }
