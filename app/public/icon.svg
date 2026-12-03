@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Fondo: color de la app -->
+  <rect width="512" height="512" fill="#1d2433"/>
+  <!-- Guitarra plana: cuerpo, mástil y clavijas en el acento -->
+  <g transform="rotate(-35 256 256)">
+    <!-- Mástil -->
+    <rect x="236" y="60" width="40" height="230" rx="6" fill="#f2b134" opacity="0.85"/>
+    <!-- Clavijero -->
+    <rect x="226" y="36" width="60" height="44" rx="8" fill="#f2b134"/>
+    <!-- Cuerpo: dos círculos unidos -->
+    <circle cx="256" cy="330" r="78" fill="#f2b134"/>
+    <circle cx="256" cy="430" r="92" fill="#f2b134"/>
+    <!-- Hueco de la boca -->
+    <circle cx="256" cy="400" r="34" fill="#1d2433"/>
+    <!-- Puente -->
+    <rect x="216" y="452" width="80" height="14" rx="4" fill="#1d2433"/>
+  </g>
+</svg>

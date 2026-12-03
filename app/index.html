@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1d2433" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>Aprender Guitarra</title>
+  </head>
+  <body>
+    <header class="tuner-bar" id="tuner-bar"></header>
+
+    <main class="container">
+      <div class="mic-row">
+        <button id="btn-mic" type="button" class="primary">Activar micrófono</button>
+        <p id="mic-status" class="muted">Micrófono inactivo. Usa auriculares al tocar con la pista.</p>
+      </div>
+      <p id="mic-error" class="error" role="alert" hidden></p>
+
+      <nav class="tabs views" aria-label="Secciones">
+        <button type="button" data-view="biblioteca" aria-current="page">Biblioteca</button>
+        <button type="button" data-view="practica">Práctica</button>
+        <button type="button" data-view="calentamiento">Calentamiento</button>
+        <button type="button" data-view="entrenadores">Entrenadores</button>
+        <button type="button" data-view="progreso">Progreso</button>
+        <button type="button" data-view="laboratorio">Micrófono y calibración</button>
+        <button type="button" data-view="ajustes">Ajustes</button>
+      </nav>
+
+      <section class="view" id="view-biblioteca"></section>
+      <section class="view" id="view-practica" hidden></section>
+      <section class="view" id="view-calentamiento" hidden></section>
+      <section class="view" id="view-entrenadores" hidden></section>
+      <section class="view" id="view-progreso" hidden></section>
+      <section class="view" id="view-laboratorio" hidden>
+        <nav class="tabs" role="tablist" aria-label="Pruebas del micrófono">
+          <button type="button" role="tab" data-tab="diagnostico" aria-selected="true">Diagnóstico</button>
+          <button type="button" role="tab" data-tab="notas" aria-selected="false">Prueba de notas</button>
+          <button type="button" role="tab" data-tab="acordes" aria-selected="false">Prueba de acordes</button>
+          <button type="button" role="tab" data-tab="calibracion" aria-selected="false">Calibración</button>
+          <button type="button" role="tab" data-tab="resultados" aria-selected="false">Resultados</button>
+        </nav>
+        <section class="panel" id="tab-diagnostico" role="tabpanel"></section>
+        <section class="panel" id="tab-notas" role="tabpanel" hidden></section>
+        <section class="panel" id="tab-acordes" role="tabpanel" hidden></section>
+        <section class="panel" id="tab-calibracion" role="tabpanel" hidden></section>
+        <section class="panel" id="tab-resultados" role="tabpanel" hidden></section>
+      </section>
+      <section class="view" id="view-ajustes" hidden></section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

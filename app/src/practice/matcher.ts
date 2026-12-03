@@ -1,0 +1,414 @@
+/*
+ * Live matcher: decides whether each expected event was played, and when.
+ * No DOM. All times are perf ms (performance.now axis). The caller converts song ms to
+ * perf ms (play mode: expectedPerfMs) and applies the audio latency correction to onsets.
+ */
+import type { EventResult, ExpectedEvent } from '../core/contracts';
+import { Emitter } from '../audio/emitter';
+import { averageChroma } from '../dsp/chroma';
+import { cosineSimilarity } from '../music/chords';
+import { midiToName } from '../music/notes';
+import { verifyNote } from '../music/verify';
+
+export interface MatcherOptions {
+  mode: 'play' | 'wait';
+  a4: number;
+  /** Pitch tolerance in cents (default 50). */
+  toleranceCents?: number;
+  /** Cosine similarity needed for a chord (default 0.8). */
+  chordThreshold?: number;
+  /** Real ms allowed on each side of the expected time (default 180). */
+  windowMs?: number;
+  /** Play mode: perf ms when the event should sound. null = unknown, the event is never evaluated. */
+  expectedPerfMs: (event: ExpectedEvent) => number | null;
+  /** Inclusive range of ExpectedEvent.index to evaluate. */
+  fromIndex?: number;
+  toIndex?: number;
+}
+
+export interface WrongAttempt {
+  perfMs: number;
+  detected: string;
+}
+
+interface PitchItem {
+  t: number;
+  /** null = silence or unclear reading. */
+  freq: number | null;
+}
+
+interface OnsetItem {
+  t: number;
+  used: boolean;
+}
+
+interface ChromaItem {
+  t: number;
+  c: Float64Array;
+}
+
+const DEFAULT_TOLERANCE = 50;
+const DEFAULT_CHORD_THRESHOLD = 0.8;
+const DEFAULT_WINDOW_MS = 180;
+const TAIL_MS = 420;
+const PITCH_LO = 30;
+const PITCH_HI = 250;
+const CHROMA_LO = 150;
+const CHROMA_HI = 400;
+const BUFFER_MS = 3000;
+const EPS = 1e-9;
+
+/** Harmonic pitch classes counted as "clean" for a single note (octave-free fifth and major third). */
+function notePitchClasses(e: ExpectedEvent): number[] {
+  if (e.kind === 'chord') return e.pitchClasses;
+  const pc = e.pitchClasses[0];
+  return [pc, (pc + 4) % 12, (pc + 7) % 12];
+}
+
+/** Energy share of the expected pitch classes in the mean chroma of frames in [from, to]. */
+function cleanlinessOf(e: ExpectedEvent, frames: ChromaItem[], from: number, to: number): number | null {
+  const sel = frames.filter((f) => f.t >= from && f.t <= to).map((f) => f.c);
+  if (sel.length === 0) return null;
+  const mean = averageChroma(sel);
+  let total = 0;
+  for (let i = 0; i < 12; i++) total += mean[i];
+  if (total <= EPS) return 0;
+  let inside = 0;
+  for (const pc of notePitchClasses(e)) inside += mean[pc];
+  return Math.min(1, Math.max(0, inside / total));
+}
+
+/** Template with weight 1 for each pitch class of the event. */
+function chordTemplate(pitchClasses: number[]): Float64Array {
+  const t = new Float64Array(12);
+  for (const pc of pitchClasses) t[pc] = 1;
+  return t;
+}
+
+/** Pitch-class names of the strongest bins of a chroma vector, e.g. "E G B". */
+function topClassNames(c: Float64Array): string {
+  const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  return [...c.keys()]
+    .sort((a, b) => c[b] - c[a])
+    .slice(0, 3)
+    .filter((k) => c[k] > 0.2)
+    .map((k) => names[k])
+    .join(' ');
+}
+
+export class LiveMatcher {
+  readonly results = new Emitter<EventResult>();
+  /** Wrong attempts (wait mode). The UI can flash on these. */
+  readonly wrong = new Emitter<WrongAttempt>();
+  lastWrong: WrongAttempt | null = null;
+
+  private readonly opts: Required<Omit<MatcherOptions, 'fromIndex' | 'toIndex'>>;
+  private readonly all: ExpectedEvent[];
+  private queue: ExpectedEvent[] = [];
+  private readonly expectedCache = new Map<number, number | null>();
+  private closed = new Set<number>();
+
+  private readings: PitchItem[] = [];
+  private onsets: OnsetItem[] = [];
+  private chroma: ChromaItem[] = [];
+  private latest = -Infinity;
+
+  // Wait mode state
+  private cur = 0;
+  private waitStart: number | null = null;
+
+  constructor(events: ExpectedEvent[], options: MatcherOptions) {
+    this.opts = {
+      mode: options.mode,
+      a4: options.a4,
+      toleranceCents: options.toleranceCents ?? DEFAULT_TOLERANCE,
+      chordThreshold: options.chordThreshold ?? DEFAULT_CHORD_THRESHOLD,
+      windowMs: options.windowMs ?? DEFAULT_WINDOW_MS,
+      expectedPerfMs: options.expectedPerfMs,
+    };
+    this.all = events;
+    this.setRange(options.fromIndex, options.toIndex);
+  }
+
+  /** Clears the state and sets the evaluated range (inclusive ExpectedEvent.index). */
+  reset(fromIndex: number, toIndex: number): void {
+    this.setRange(fromIndex, toIndex);
+  }
+
+  private setRange(fromIndex?: number, toIndex?: number): void {
+    const lo = fromIndex ?? -Infinity;
+    const hi = toIndex ?? Infinity;
+    this.queue = this.all.filter((e) => e.index >= lo && e.index <= hi);
+    this.expectedCache.clear();
+    this.closed = new Set();
+    this.readings = [];
+    this.onsets = [];
+    this.chroma = [];
+    this.latest = -Infinity;
+    this.cur = 0;
+    this.waitStart = null;
+    this.lastWrong = null;
+  }
+
+  pushPitch(perfMs: number, reading: { freq: number; clarity: number; rms: number } | null): void {
+    this.readings.push({ t: perfMs, freq: reading ? reading.freq : null });
+    this.advanceLatest(perfMs);
+  }
+
+  pushOnset(perfMs: number): void {
+    this.onsets.push({ t: perfMs, used: false });
+    this.advanceLatest(perfMs);
+  }
+
+  pushChroma(perfMs: number, chroma: Float64Array): void {
+    this.chroma.push({ t: perfMs, c: chroma });
+    this.advanceLatest(perfMs);
+  }
+
+  /** Play mode: closes due events. Wait mode: resolves pending onsets and wrong attempts. */
+  tick(nowPerfMs: number): void {
+    this.advanceLatest(nowPerfMs);
+    if (this.opts.mode === 'play') this.closeDue(nowPerfMs);
+    else this.stepWait();
+    this.prune();
+  }
+
+  /** Index of the event to play now (wait mode). Returns the first index past the range when done. */
+  current(): number {
+    const e = this.queue[this.cur];
+    if (e) return e.index;
+    const last = this.queue[this.queue.length - 1];
+    return last ? last.index + 1 : 0;
+  }
+
+  /** Wait mode: the current event became visible at perfMs. Earlier data is dropped. */
+  startWaitingAt(perfMs: number): void {
+    this.waitStart = perfMs;
+    this.readings = this.readings.filter((r) => r.t >= perfMs);
+    this.onsets = this.onsets.filter((o) => o.t >= perfMs);
+    this.chroma = this.chroma.filter((c) => c.t >= perfMs);
+    this.stepWait();
+  }
+
+  private advanceLatest(t: number): void {
+    if (t > this.latest) this.latest = t;
+  }
+
+  private expectedOf(e: ExpectedEvent): number | null {
+    if (!this.expectedCache.has(e.index)) this.expectedCache.set(e.index, this.opts.expectedPerfMs(e));
+    return this.expectedCache.get(e.index) ?? null;
+  }
+
+  private prune(): void {
+    const cutoff = this.latest - BUFFER_MS;
+    if (this.readings.length && this.readings[0].t < cutoff) this.readings = this.readings.filter((r) => r.t >= cutoff);
+    if (this.onsets.length && this.onsets[0].t < cutoff) this.onsets = this.onsets.filter((o) => o.t >= cutoff);
+    if (this.chroma.length && this.chroma[0].t < cutoff) this.chroma = this.chroma.filter((c) => c.t >= cutoff);
+  }
+
+  private readingsIn(from: number, to: number): { t: number; r: { freq: number } | null }[] {
+    return this.readings
+      .filter((r) => r.t >= from && r.t <= to)
+      .map((r) => ({ t: r.t, r: r.freq === null ? null : { freq: r.freq } }));
+  }
+
+  // ------------------------------------------------------------------ play mode
+
+  /** True when the onset at `o` is a correct attempt for `e`. */
+  private verifyOnset(e: ExpectedEvent, o: number): boolean {
+    if (e.kind === 'note') {
+      const rs = this.readingsIn(o + PITCH_LO, o + PITCH_HI).map((x) => x.r);
+      return verifyNote(e.pitches[0], rs, {
+        allowOctave: true,
+        consecutive: 2,
+        toleranceCents: this.opts.toleranceCents,
+        a4: this.opts.a4,
+      }).ok;
+    }
+    const frames = this.chroma.filter((c) => c.t >= o + CHROMA_LO && c.t <= o + CHROMA_HI).map((c) => c.c);
+    if (frames.length === 0) return false;
+    const sim = cosineSimilarity(averageChroma(frames), chordTemplate(e.pitchClasses));
+    return sim >= this.opts.chordThreshold;
+  }
+
+  /**
+   * Note events without a matching onset: first reading of a sustained correct pitch in the window.
+   * Readings that belong to another event's assigned onset (before `floor` or from `ceiling`) are excluded.
+   */
+  private sustainedFallback(e: ExpectedEvent, expected: number, floor: number, ceiling: number): number | null {
+    if (e.kind !== 'note') return null;
+    const w = this.opts.windowMs;
+    const lo = Math.max(expected - w, floor);
+    const hi = Math.min(expected + w, ceiling - 1);
+    if (hi < lo) return null;
+    const items = this.readingsIn(lo, hi);
+    for (let k = 0; k + 2 < items.length; k++) {
+      const ok = verifyNote(e.pitches[0], [items[k].r, items[k + 1].r, items[k + 2].r], {
+        allowOctave: true,
+        consecutive: 3,
+        toleranceCents: this.opts.toleranceCents,
+        a4: this.opts.a4,
+      }).ok;
+      if (ok) return items[k].t;
+    }
+    return null;
+  }
+
+  private closeDue(now: number): void {
+    const w = this.opts.windowMs;
+    const due: ExpectedEvent[] = [];
+    let maxExpected = -Infinity;
+    for (const e of this.queue) {
+      if (this.closed.has(e.index)) continue;
+      const exp = this.expectedOf(e);
+      if (exp === null) continue;
+      if (exp + w + TAIL_MS <= now) {
+        due.push(e);
+        if (exp > maxExpected) maxExpected = exp;
+      }
+    }
+    if (due.length === 0) return;
+
+    // Greedy nearest-first assignment over every pending event that can compete for these onsets.
+    const scope: { e: ExpectedEvent; exp: number }[] = [];
+    for (const e of this.queue) {
+      if (this.closed.has(e.index)) continue;
+      const exp = this.expectedOf(e);
+      if (exp === null || exp > maxExpected + 2 * w) continue;
+      scope.push({ e, exp });
+    }
+    const pairs: { e: ExpectedEvent; o: OnsetItem; d: number }[] = [];
+    for (const s of scope) {
+      for (const o of this.onsets) {
+        const d = o.t - s.exp;
+        if (Math.abs(d) <= w) pairs.push({ e: s.e, o, d });
+      }
+    }
+    pairs.sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
+    const assigned = new Map<number, number>(); // event index -> onset time
+    const usedOnsets = new Set<OnsetItem>();
+    for (const p of pairs) {
+      if (assigned.has(p.e.index) || usedOnsets.has(p.o)) continue;
+      if (this.verifyOnset(p.e, p.o.t)) {
+        assigned.set(p.e.index, p.o.t);
+        usedOnsets.add(p.o);
+      }
+    }
+
+    due.sort((a, b) => a.index - b.index);
+    for (const e of due) {
+      const exp = this.expectedOf(e) as number;
+      const onsetT = assigned.get(e.index);
+      if (onsetT !== undefined) {
+        const offsetMs = onsetT - exp;
+        const cleanliness = cleanlinessOf(e, this.chroma, onsetT + CHROMA_LO, onsetT + CHROMA_HI);
+        this.results.emit({
+          eventIndex: e.index,
+          masterBarIndex: e.masterBarIndex,
+          hit: true,
+          offsetMs,
+          cleanliness,
+        });
+      } else {
+        let floor = -Infinity;
+        let ceiling = Infinity;
+        for (const t of assigned.values()) {
+          if (t < exp) floor = Math.max(floor, t + 1);
+          else ceiling = Math.min(ceiling, t);
+        }
+        const t0 = this.sustainedFallback(e, exp, floor, ceiling);
+        if (t0 !== null) {
+          const cleanliness = cleanlinessOf(e, this.chroma, t0 + CHROMA_LO, t0 + CHROMA_HI);
+          this.results.emit({
+            eventIndex: e.index,
+            masterBarIndex: e.masterBarIndex,
+            hit: true,
+            offsetMs: t0 - exp,
+            cleanliness,
+          });
+        } else {
+          this.results.emit({ eventIndex: e.index, masterBarIndex: e.masterBarIndex, hit: false, offsetMs: null, cleanliness: null });
+        }
+      }
+      this.closed.add(e.index);
+    }
+    // Consumed onsets are no longer needed for later events once their window is over.
+    this.onsets = this.onsets.filter((o) => !usedOnsets.has(o));
+  }
+
+  // ------------------------------------------------------------------ wait mode
+
+  private accept(e: ExpectedEvent, waitMs: number, cleanliness: number | null): void {
+    this.results.emit({
+      eventIndex: e.index,
+      masterBarIndex: e.masterBarIndex,
+      hit: true,
+      offsetMs: null,
+      cleanliness,
+      waitMs,
+    });
+    this.cur += 1;
+    this.waitStart = null;
+  }
+
+  private reportWrong(perfMs: number, detected: string): void {
+    this.lastWrong = { perfMs, detected };
+    this.wrong.emit(this.lastWrong);
+  }
+
+  /** Evaluates the current event against data since waitStart. */
+  private stepWait(): void {
+    if (this.waitStart === null || this.cur >= this.queue.length) return;
+    const e = this.queue[this.cur];
+    const exp = this.expectedOf(e);
+    if (exp === null) return;
+    const start = this.waitStart;
+
+    if (e.kind === 'note') {
+      // 1) Sustained correct pitch since the event became visible (3 consecutive readings).
+      const items = this.readings.filter((r) => r.t >= start);
+      for (let k = 0; k + 2 < items.length; k++) {
+        const rs = [items[k], items[k + 1], items[k + 2]].map((x) => (x.freq === null ? null : { freq: x.freq }));
+        const ok = verifyNote(e.pitches[0], rs, {
+          allowOctave: true,
+          consecutive: 3,
+          toleranceCents: this.opts.toleranceCents,
+          a4: this.opts.a4,
+        }).ok;
+        if (ok) {
+          const t0 = items[k].t;
+          this.accept(e, t0 - start, cleanlinessOf(e, this.chroma, t0, t0 + CHROMA_HI));
+          this.stepWait();
+          return;
+        }
+      }
+    }
+
+    // 2) Onsets since waitStart, in order: a correct one accepts, a wrong one is reported.
+    for (const o of this.onsets) {
+      if (o.used || o.t < start) continue;
+      const needed = e.kind === 'note' ? PITCH_HI : CHROMA_HI;
+      if (this.latest < o.t + needed) break;
+      if (this.verifyOnset(e, o.t)) {
+        o.used = true;
+        this.accept(e, o.t - start, cleanlinessOf(e, this.chroma, o.t + CHROMA_LO, o.t + CHROMA_HI));
+        this.stepWait();
+        return;
+      }
+      if (e.kind === 'note') {
+        const rs = this.readingsIn(o.t + PITCH_LO, o.t + PITCH_HI).map((x) => x.r);
+        const v = verifyNote(e.pitches[0], rs, { allowOctave: true, a4: this.opts.a4, toleranceCents: this.opts.toleranceCents });
+        if (v.detectedMidi !== null) {
+          o.used = true;
+          this.reportWrong(o.t, midiToName(v.detectedMidi));
+        } else if (this.latest >= o.t + 1000) {
+          o.used = true;
+        }
+      } else {
+        const frames = this.chroma.filter((c) => c.t >= o.t + CHROMA_LO && c.t <= o.t + CHROMA_HI).map((c) => c.c);
+        o.used = true;
+        if (frames.length > 0) this.reportWrong(o.t, topClassNames(averageChroma(frames)));
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "Aprender Guitarra",
+  "short_name": "Guitarra",
+  "description": "App personal y gratuita para practicar guitarra.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1d2433",
+  "theme_color": "#1d2433",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

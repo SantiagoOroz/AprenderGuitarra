@@ -1,0 +1,116 @@
+/**
+ * Listening pipeline of the practice view: feeds the microphone (chroma, pitch, onsets) into one
+ * or more LiveMatchers. Every mic time (AudioContext s) is converted to perf ms and the calibrated
+ * latency is SUBTRACTED from all of them. A short history is kept so a matcher created a bit
+ * after the sound started (e.g. at a loop wrap) can still receive the data from just before.
+ */
+import type { MicCapture } from '../../audio/mic';
+import { ctxToPerfMs } from '../../core/clock';
+import { chromaFromSamples } from '../../dsp/chroma';
+import type { LiveMatcher } from '../../practice/matcher';
+import { getSettings } from '../../settings';
+import { getLatencyMs } from '../../storage';
+import type { AppContext } from '../shared';
+
+type Item =
+  | { k: 'p'; t: number; r: { freq: number; clarity: number; rms: number } | null }
+  | { k: 'o'; t: number }
+  | { k: 'c'; t: number; c: Float64Array };
+
+const HISTORY_MS = 1500;
+
+export class MicListener {
+  private mic: MicCapture | null = null;
+  private unsubs: (() => void)[] = [];
+  private readonly matchers = new Set<LiveMatcher>();
+  private recent: Item[] = [];
+  private starting: Promise<MicCapture | null> | null = null;
+
+  constructor(private readonly app: AppContext) {}
+
+  get active(): boolean {
+    return this.mic !== null && this.unsubs.length > 0;
+  }
+
+  get stream(): MediaStream | null {
+    return this.mic?.mediaStream ?? null;
+  }
+
+  /** Starts the microphone (if needed) and subscribes. Resolves with the mic, or null if unavailable. */
+  start(): Promise<MicCapture | null> {
+    if (this.active) return Promise.resolve(this.mic);
+    this.starting ??= this.doStart().finally(() => {
+      this.starting = null;
+    });
+    return this.starting;
+  }
+
+  private async doStart(): Promise<MicCapture | null> {
+    let mic: MicCapture | null = null;
+    try {
+      mic = await this.app.startMic();
+    } catch {
+      mic = null;
+    }
+    if (!mic) return null;
+    this.mic = mic;
+    const ctx = mic.context;
+    const toPerf = (t: number): number => ctxToPerfMs(ctx, t) - getLatencyMs();
+
+    this.unsubs.push(
+      mic.frames.on((frame) => {
+        const t = toPerf(frame.time);
+        const c = chromaFromSamples(frame.samples, mic.sampleRate, getSettings().a4);
+        this.push({ k: 'c', t, c });
+      }),
+      this.app.pitch.on((ev) => {
+        this.push({ k: 'p', t: toPerf(ev.time), r: ev.reading });
+      }),
+      mic.onsets.on((time) => {
+        this.push({ k: 'o', t: toPerf(time) });
+      }),
+    );
+    return mic;
+  }
+
+  stop(): void {
+    for (const u of this.unsubs.splice(0)) u();
+    this.matchers.clear();
+    this.recent = [];
+    this.mic = null;
+  }
+
+  /** Feeds `matcher` from now on, replaying the buffered data with time >= sincePerfMs. */
+  register(matcher: LiveMatcher, sincePerfMs: number): void {
+    for (const it of this.recent) {
+      if (it.t < sincePerfMs) continue;
+      this.feed(matcher, it);
+    }
+    this.matchers.add(matcher);
+  }
+
+  unregister(matcher: LiveMatcher): void {
+    this.matchers.delete(matcher);
+  }
+
+  private push(it: Item): void {
+    this.recent.push(it);
+    this.trim(it.t);
+    for (const m of this.matchers) this.feed(m, it);
+  }
+
+  private trim(nowT: number): void {
+    const cutoff = nowT - HISTORY_MS;
+    if (this.recent.length > 0 && this.recent[0].t < cutoff) {
+      let i = 0;
+      while (i < this.recent.length && this.recent[i].t < cutoff) i++;
+      this.recent = this.recent.slice(i);
+    }
+  }
+
+  private feed(m: LiveMatcher, it: Item): void {
+    if (it.k === 'c') m.pushChroma(it.t, it.c);
+    else if (it.k === 'p') m.pushPitch(it.t, it.r);
+    else m.pushOnset(it.t);
+  }
+}

@@ -1,0 +1,23 @@
+node_modules/
+app/dist/
+.venv/
+__pycache__/
+
+# Audio y tablaturas generados o personales
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+*.gp*
+# Las grabaciones de tests (tu guitarra) son personales: no se suben.
+app/tests/fixtures/
+
+.claude/settings.local.json
+
+# Claves de API y configuración local
+.env
+.env.*
+
+# Métricas personales de uso
+metricas/

@@ -1,0 +1,2581 @@
+/**
+ * Practice view: loads a song (tab and/or audio) or a generated exercise, plays it (alphaTab
+ * synthesizer or the original audio through the StemPlayer), and checks what the player does
+ * with the microphone (play along / wait for the note / speed trainer).
+ *
+ * Time axes: "song ms" = ms at 100 % speed (tab time). "perf ms" = performance.now().
+ * Bars are 0-based in code and in NavParams / AttemptRecord, 1-based on screen.
+ */
+import * as alphaTab from '@coderline/alphatab';
+import { difficultyPill, el, type AppContext, type ViewHandle } from '../shared';
+import { cifraVersionData, setCifraVersion, type CifraVersionData } from '../../library/cifraImport';
+import type {
+  AttemptRecord,
+  EventResult,
+  ExpectedEvent,
+  NavParams,
+  PracticeMode,
+  SongFile,
+  SongRecord,
+  StemKind,
+} from '../../core/contracts';
+import { perfMsToCtx } from '../../core/clock';
+import { capoLabel, isChordToken, tuningInstructions } from '../../library/cifra';
+import { difficultyKey, getManualRating, setManualRating, withManualRating } from '../../library/difficultyOverride';
+import { addAttempt, addRecording, db, getSong, listAttempts, newSongRecord, setAttemptRecording, touchSong } from '../../db';
+import { Metronome, type FollowPosition, type GridBeat } from '../../audio/metronome';
+import { StemPlayer, type StemSource, type StemSourceKind } from '../../audio/stemPlayer';
+import { TakeRecorder, playBlob } from '../../audio/recorder';
+import { estimateBeatsFromBuffer } from '../../dsp/tempo';
+import {
+  barStartMs,
+  beatGrid,
+  beatLayout,
+  buildTempoMap,
+  extractEvents,
+  masterBarStartTicks,
+  tickToMs,
+  type TempoMap,
+} from '../../practice/expected';
+import { LiveMatcher } from '../../practice/matcher';
+import { barStats, computeScore, gradeLabel } from '../../practice/scoring';
+import { SpeedTrainer } from '../../practice/speedTrainer';
+import { barHeat, worstSections, type BarHeat } from '../../practice/heatmap';
+import { songProfile } from '../../practice/profile';
+import { getSettings } from '../../settings';
+import { getLatencyMs, hasCalibratedLatency } from '../../storage';
+import { NOTE_NAMES_ES } from '../../music/notes';
+import { MicListener } from '../practice/listener';
+import { TabOverlay } from '../practice/overlay';
+
+// ------------------------------------------------------------------ constants & helpers
+
+type Mode = 'play' | 'wait' | 'speed' | 'listen';
+
+const MODE_LABELS: Record<Mode, string> = {
+  play: 'Tocar con la pista',
+  wait: 'Espera la nota',
+  speed: 'Entrenador de velocidad',
+  listen: 'Solo escuchar',
+};
+
+const STEM_LABELS: Record<StemSourceKind, string> = {
+  guitar: 'Guitarra',
+  vocals: 'Voz',
+  drums: 'Batería',
+  bass: 'Bajo',
+  piano: 'Piano / teclas',
+  other: 'Resto (sin guitarra)',
+  mix: 'Mezcla',
+};
+
+const MIDI_MESSAGE =
+  'alphaTab no abre MIDI: ábrelo en TuxGuitar o MuseScore y expórtalo como Guitar Pro (.gp5) o MusicXML';
+
+/** Pass results are final this long after the last event was due (matcher window + tail). */
+const PASS_FLUSH_MS = 720;
+const ON_TIME_MS = 40;
+const METER_RANGE_MS = 150;
+const MIN_SAVED_RESULTS = 4;
+const SETTLE_MS = 200;
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+function fmtTime(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function signedMs(n: number): string {
+  return `${n >= 0 ? '+' : '−'}${Math.abs(Math.round(n))} ms`;
+}
+
+function errText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** A chord-sheet line made only of chords and [Section] labels. */
+function isChordLine(line: string): boolean {
+  const tokens = line.replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((t) => isChordToken(t));
+}
+
+/** The chord sheet as DOM nodes: chords on chord lines are wrapped in <b class="pr-chord">. */
+function cifraNodes(text: string): DocumentFragment {
+  const frag = document.createDocumentFragment();
+  text.split('\n').forEach((line, i) => {
+    if (i > 0) frag.append('\n');
+    if (!isChordLine(line)) {
+      frag.append(line);
+      return;
+    }
+    for (const piece of line.split(/(\s+|\[[^\]]*\])/)) {
+      if (piece === '') continue;
+      if (/^\s+$/.test(piece) || piece.startsWith('[') || !isChordToken(piece)) frag.append(piece);
+      else frag.append(el('b', { className: 'pr-chord', text: piece }));
+    }
+  });
+  return frag;
+}
+
+function button(text: string, onClick: () => void, className?: string): HTMLButtonElement {
+  const b = el('button', { text, className, attrs: { type: 'button' } });
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function rangeInput(min: number, max: number, step: number, value: number, label: string): HTMLInputElement {
+  const i = el('input', { attrs: { type: 'range', min: String(min), max: String(max), step: String(step), 'aria-label': label } });
+  i.value = String(value);
+  return i;
+}
+
+function numberInput(min: number, max: number, value: number, label: string): HTMLInputElement {
+  const i = el('input', { attrs: { type: 'number', min: String(min), max: String(max), step: '1', 'aria-label': label } });
+  i.value = String(value);
+  i.style.width = '5.5rem';
+  return i;
+}
+
+function checkbox(text: string, checked: boolean, title?: string): { label: HTMLLabelElement; input: HTMLInputElement } {
+  const input = el('input', { attrs: { type: 'checkbox' } });
+  input.checked = checked;
+  const label = el('label', { className: 'check' }, [input, el('span', { text })]);
+  if (title) label.title = title;
+  return { label, input };
+}
+
+function selectEl(options: [string, string][], value: string, label: string): HTMLSelectElement {
+  const s = el('select', { attrs: { 'aria-label': label } }, options.map(([v, t]) => el('option', { text: t, attrs: { value: v } })));
+  s.value = value;
+  return s;
+}
+
+function field(text: string, control: HTMLElement): HTMLLabelElement {
+  return el('label', { className: 'field-inline' }, [el('span', { text }), control]);
+}
+
+// ------------------------------------------------------------------ types
+
+type TabSource = { kind: 'blob'; blob: Blob; name: string } | { kind: 'tex'; text: string };
+
+interface Content {
+  song: SongRecord;
+  title: string;
+  artist: string;
+  tab: TabSource | null;
+  tabMessage: string | null;
+  audio: SongFile[];
+  isExercise: boolean;
+  attemptMode: PracticeMode | null;
+}
+
+interface Anchor {
+  perfMs: number;
+  songMs: number;
+}
+
+interface RangeInfo {
+  fromBar: number;
+  toBar: number;
+  startTick: number;
+  endTick: number;
+  looped: boolean;
+}
+
+interface TakeInfo {
+  blob: Blob;
+  mimeType: string;
+  /** Audio ms (audio mode) or song ms (synth mode) where the take starts. */
+  songStartMs: number;
+  speed: number;
+  startTick: number;
+  endTick: number;
+  durationMs: number;
+}
+
+interface Pass {
+  matcher: LiveMatcher;
+  results: EventResult[];
+  anchor: Anchor;
+  startTick: number;
+  fromIdx: number;
+  toIdx: number;
+  fullStart: boolean;
+  completed: boolean;
+  speed: number;
+  mode: Mode;
+  recorder: TakeRecorder | null;
+  take: Promise<{ blob: Blob; mimeType: string } | null> | null;
+  songStartMs: number;
+  range: RangeInfo;
+  discard: boolean;
+  ui: boolean;
+  token: number;
+}
+
+interface WaitRun {
+  matcher: LiveMatcher;
+  results: EventResult[];
+  timer: ReturnType<typeof setInterval>;
+  fromIdx: number;
+  toIdx: number;
+  range: RangeInfo;
+  finished: boolean;
+}
+
+interface ExtOutput {
+  handler: StemPlayer | undefined;
+  updatePosition(ms: number): void;
+}
+
+// ------------------------------------------------------------------ the view
+
+export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
+  root.classList.add('pr-root');
+
+  // ---------------------------------------------------------------- state
+  let active = false;
+  let loadToken = 0;
+  let content: Content | null = null;
+  let song: SongRecord | null = null;
+  let hasTab = false;
+  let hasAudio = false;
+  let useAudio = true;
+  let decoded: StemSource[] | null = null;
+
+  let api: alphaTab.AlphaTabApi | null = null;
+  let host: HTMLElement | null = null;
+  let score: alphaTab.model.Score | null = null;
+  let extOutput: ExtOutput | null = null;
+  let stem: StemPlayer | null = null;
+  let stemUnsubs: (() => void)[] = [];
+  let ready = false;
+  let readyTimer: ReturnType<typeof setInterval> | null = null;
+
+  let tempoMap: TempoMap | null = null;
+  let barTicks: number[] = [];
+  let totalTicks = 0;
+  let rawEvents: ExpectedEvent[] = [];
+  let events: ExpectedEvent[] = [];
+  const beatById = new Map<number, alphaTab.model.Beat>();
+  let pendingLoop: { from: number; to: number } | null = null;
+
+  let mode: Mode = 'play';
+  let speed = 1;
+  let anchor: Anchor = { perfMs: 0, songMs: 0 };
+  let lastTick = 0;
+  let settingRange = false;
+
+  let metro: Metronome | null = null;
+  let metroCtx: AudioContext | null = null;
+  let metroOn = false;
+
+  const listener = new MicListener(app);
+  let pass: Pass | null = null;
+  const finishing = new Set<Pass>();
+  let passTimer: ReturnType<typeof setInterval> | null = null;
+  let suppressPasses = false;
+  let trainer: SpeedTrainer | null = null;
+  let waitRun: WaitRun | null = null;
+  let countInCancel: (() => void) | null = null;
+  let review: { stop: () => void } | null = null;
+  let heatOn = false;
+  let attemptsCache: AttemptRecord[] = [];
+  let soloSaved: Partial<Record<StemSourceKind, number>> | null = null;
+  const history: string[] = [];
+
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  let saveQueue: Partial<SongRecord> = {};
+
+  // ---------------------------------------------------------------- DOM
+  const emptyBox = el('div', { className: 'panel pr-empty' }, [
+    el('h2', { text: 'Práctica' }),
+    el('p', { text: 'Todavía no has elegido nada para practicar. Abre una canción de la Biblioteca.', className: 'muted' }),
+  ]);
+  emptyBox.append(button('Ir a la Biblioteca', () => app.navigate('biblioteca'), 'primary'));
+
+  const main = el('div', { className: 'pr-main' });
+  main.hidden = true;
+
+  const titleEl = el('h2');
+  const artistEl = el('p', { className: 'muted' });
+  const aboutBody = el('div', { className: 'pr-about-body' });
+  const about = el('details', { className: 'pr-about' }, [el('summary', { text: 'Sobre esta canción' }), aboutBody]);
+  // Chord sheet songs (Cifra Club): capo, key and tuning, and the sheet itself.
+  const cifraBanner = el('div', { className: 'pr-cifra-banner' });
+  const cifraSheet = el('details', { className: 'pr-cifra-sheet' });
+  cifraBanner.hidden = true;
+  cifraSheet.hidden = true;
+  const head = el('div', { className: 'pr-head' }, [titleEl, artistEl, cifraBanner, about, cifraSheet]);
+
+  const noticeEl = el('p', { className: 'pr-notice', attrs: { role: 'status' } });
+  const errorEl = el('p', { className: 'error', attrs: { role: 'alert' } });
+  noticeEl.hidden = true;
+  errorEl.hidden = true;
+
+  // transport
+  const playBtn = button('▶ Reproducir', () => void onPlayClick(), 'primary');
+  playBtn.title = 'Barra espaciadora';
+  const stopBtn = button('■ Detener', () => stopAll(true));
+  const posEl = el('span', { className: 'muted pr-pos', text: '' });
+  const speedRange = rangeInput(25, 150, 5, 100, 'Velocidad');
+  const speedLabel = el('span', { className: 'pr-val', text: '100 %' });
+  const semiRange = rangeInput(-6, 6, 1, 0, 'Semitonos');
+  const semiLabel = el('span', { className: 'pr-val', text: '0' });
+  const semiField = field('Tono', el('span', { className: 'pr-inline' }, [semiRange, semiLabel]));
+  const trackSelect = selectEl([['0', 'Pista 1']], '0', 'Pista');
+  const trackField = field('Pista de guitarra', trackSelect);
+  const sourceSelect = selectEl(
+    [
+      ['audio', 'Audio original'],
+      ['synth', 'Sintetizador'],
+    ],
+    'audio',
+    'Fuente de sonido',
+  );
+  const sourceField = field('Pista', sourceSelect);
+  const muteSynth = checkbox('Silenciar mi guitarra en el sintetizador', false);
+  const modeSelect = selectEl(
+    (Object.keys(MODE_LABELS) as Mode[]).map((m) => [m, MODE_LABELS[m]]),
+    'play',
+    'Modo de práctica',
+  );
+  const countInCheck = checkbox('Cuenta previa', true, 'Un compás de clics antes de empezar');
+  const recordCheck = checkbox('Grabar mis intentos', true);
+
+  // loop
+  const loopCheck = checkbox('Bucle', false);
+  const fromInput = numberInput(1, 999, 1, 'Compases desde');
+  const toInput = numberInput(1, 999, 1, 'Compases hasta');
+
+  // speed trainer config
+  const trStart = numberInput(40, 90, 60, 'Velocidad inicial');
+  trStart.step = '5';
+  const trField = field('Empezar al', el('span', { className: 'pr-inline' }, [trStart, el('span', { text: '%' })]));
+  const trInfo = el('p', { className: 'pr-trainer-info muted' });
+
+  // metronome
+  const metroCheck = checkbox('Metrónomo', false);
+  const metroVol = rangeInput(0, 100, 5, 70, 'Volumen del metrónomo');
+  const metroSub = selectEl(
+    [
+      ['1', 'Negras'],
+      ['2', 'Corcheas'],
+      ['3', 'Tresillos'],
+      ['4', 'Semicorcheas'],
+    ],
+    '1',
+    'Subdivisión',
+  );
+
+  const toolbar = el('div', { className: 'pr-toolbar panel' }, [
+    el('div', { className: 'pr-row' }, [playBtn, stopBtn, posEl]),
+    el('div', { className: 'pr-row' }, [
+      field('Velocidad', el('span', { className: 'pr-inline' }, [speedRange, speedLabel])),
+      semiField,
+    ]),
+    el('div', { className: 'pr-row' }, [trackField, sourceField, muteSynth.label]),
+    el('div', { className: 'pr-row' }, [
+      field('Modo', modeSelect),
+      trField,
+      countInCheck.label,
+      recordCheck.label,
+    ]),
+    el('div', { className: 'pr-row' }, [
+      loopCheck.label,
+      field('Compases desde', fromInput),
+      field('hasta', toInput),
+      button('Quitar bucle', () => clearLoop()),
+    ]),
+    el('div', { className: 'pr-row' }, [metroCheck.label, field('Volumen', metroVol), field('Subdivisión', metroSub)]),
+    trInfo,
+  ]);
+
+  // mixer
+  const mixerBody = el('div', { className: 'pr-mixer-body' });
+  const soloBtn = button('Solo guitarra', () => toggleSolo());
+  const mixer = el('div', { className: 'panel pr-mixer' }, [
+    el('h3', { text: 'Mezclador' }),
+    el('p', {
+      className: 'muted small',
+      text: 'La guitarra original empieza en silencio para que toques tú. Usa «Solo guitarra» para escuchar primero cómo suena la parte.',
+    }),
+    mixerBody,
+    soloBtn,
+  ]);
+  mixer.hidden = true;
+
+  // sync
+  const offsetInput = numberInput(0, 600000, 0, 'Desfase en ms');
+  offsetInput.style.width = '7rem';
+  const barPointInput = numberInput(1, 999, 2, 'Compás');
+  const syncInfo = el('p', { className: 'muted small' });
+  const syncPanel = el('details', { className: 'panel pr-sync' }, [
+    el('summary', { text: 'Sincronizar audio y tab' }),
+    el('p', {
+      className: 'muted small',
+      text: 'Ajusta en qué milisegundo del audio empieza el compás 1. Con «Tap», escucha el audio desde el principio y pulsa T justo cuando empiece el compás 1.',
+    }),
+    el('div', { className: 'pr-row' }, [
+      field('Desfase (ms)', offsetInput),
+      button('−50', () => nudgeOffset(-50)),
+      button('−10', () => nudgeOffset(-10)),
+      button('+10', () => nudgeOffset(10)),
+      button('+50', () => nudgeOffset(50)),
+    ]),
+    el('div', { className: 'pr-row' }, [
+      button('Escuchar audio desde el principio', () => previewAudio()),
+      button('Tap: pulsa T cuando empiece el compás 1', () => tapOffset()),
+    ]),
+    el('div', { className: 'pr-row' }, [
+      field('Compás', barPointInput),
+      button('Fijar compás aquí', () => setSyncPointHere()),
+      button('Borrar puntos', () => clearSyncPoints()),
+    ]),
+    syncInfo,
+  ]);
+  syncPanel.hidden = true;
+
+  // live feedback
+  const meterDot = el('div', { className: 'pr-meter-dot' });
+  const meter = el('div', { className: 'pr-meter', attrs: { 'aria-hidden': 'true' } }, [
+    el('div', { className: 'pr-meter-zone' }),
+    el('div', { className: 'pr-meter-center' }),
+    meterDot,
+  ]);
+  const meterText = el('span', { className: 'pr-meter-text muted', text: '' });
+  const liveBox = el('div', { className: 'panel pr-live' }, [
+    el('div', { className: 'pr-meter-row' }, [
+      el('span', { className: 'small muted', text: 'Adelantado ◀' }),
+      meter,
+      el('span', { className: 'small muted', text: '▶ Atrasado' }),
+      meterText,
+    ]),
+  ]);
+  const feedbackEl = el('p', { className: 'feedback' });
+  const micNotice = el('p', { className: 'pr-notice' });
+  micNotice.hidden = true;
+  liveBox.append(feedbackEl, micNotice);
+  liveBox.hidden = true;
+
+  // tab area
+  const wrap = el('div', { className: 'pr-tabwrap' });
+  const overlayLayer = el('div', { className: 'pr-overlay' });
+  wrap.append(overlayLayer);
+  const overlay = new TabOverlay(overlayLayer, wrap);
+
+  // audio-only panel
+  const aoSlider = rangeInput(0, 1000, 1, 0, 'Posición');
+  aoSlider.step = '1';
+  const aoTime = el('span', { className: 'pr-val', text: '0:00 / 0:00' });
+  const aoLoopText = el('span', { className: 'muted small' });
+  let loopA: number | null = null;
+  let loopB: number | null = null;
+  const aoPanel = el('div', { className: 'panel pr-audioonly' }, [
+    el('h3', { text: 'Reproductor de audio' }),
+    el('div', { className: 'pr-row' }, [aoSlider, aoTime]),
+    el('div', { className: 'pr-row' }, [
+      button('Marcar A', () => markLoop('A')),
+      button('Marcar B', () => markLoop('B')),
+      button('Quitar bucle', () => {
+        loopA = null;
+        loopB = null;
+        stem?.setLoop(null);
+        aoLoopText.textContent = '';
+      }),
+      aoLoopText,
+    ]),
+    el('p', {
+      className: 'muted small',
+      text: 'Esta canción no tiene tablatura: sin ella no se puede verificar lo que tocas. Añade una tab en la Biblioteca para practicar con corrección.',
+    }),
+  ]);
+  aoPanel.hidden = true;
+
+  // results & weak spots
+  const resultBox = el('div', { className: 'panel pr-result' });
+  resultBox.hidden = true;
+  const historyList = el('ul', { className: 'pr-history' });
+  const heatCheck = checkbox('Mapa de errores', false, 'Colorea los compases según tus fallos recientes');
+  const weakBody = el('div', { className: 'pr-weak-body' });
+  const weakPanel = el('div', { className: 'panel pr-weak' }, [
+    el('h3', { text: 'Tus puntos débiles' }),
+    heatCheck.label,
+    weakBody,
+  ]);
+
+  const side = el('div', { className: 'pr-side' }, [resultBox, historyList, weakPanel]);
+
+  main.append(head, noticeEl, errorEl, toolbar, mixer, syncPanel, liveBox, wrap, aoPanel, side);
+  root.append(emptyBox, main);
+
+  // ---------------------------------------------------------------- messages
+
+  function setNotice(text: string | null): void {
+    noticeEl.hidden = !text;
+    noticeEl.textContent = text ?? '';
+  }
+
+  function setError(text: string | null): void {
+    errorEl.hidden = !text;
+    errorEl.textContent = text ?? '';
+  }
+
+  function setFeedback(text: string, kind: '' | 'good' | 'bad' = ''): void {
+    feedbackEl.textContent = text;
+    feedbackEl.className = `feedback ${kind}`.trim();
+  }
+
+  // ---------------------------------------------------------------- persistence
+
+  function persist(patch: Partial<SongRecord>): void {
+    if (!song) return;
+    Object.assign(song, patch);
+    if (song.id === undefined) return;
+    Object.assign(saveQueue, patch);
+    if (saveTimer !== null) clearTimeout(saveTimer);
+    const id = song.id;
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      const q = saveQueue;
+      saveQueue = {};
+      void db.songs.update(id, q).catch(() => undefined);
+    }, 400);
+  }
+
+  function flushPersist(): void {
+    if (saveTimer === null || !song || song.id === undefined) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    const q = saveQueue;
+    saveQueue = {};
+    void db.songs.update(song.id, q).catch(() => undefined);
+  }
+
+  // ---------------------------------------------------------------- state helpers
+
+  const audioMode = (): boolean => hasAudio && (!hasTab || useAudio);
+
+  function playingNow(): boolean {
+    if (hasTab) return api !== null && api.playerState === 1;
+    return stem?.isPlaying ?? false;
+  }
+
+  function barOfTick(tick: number): number {
+    let lo = 0;
+    for (let i = 0; i < barTicks.length; i++) {
+      if (barTicks[i] <= tick) lo = i;
+      else break;
+    }
+    return lo;
+  }
+
+  function readLoop(): { from: number; to: number } | null {
+    const n = score?.masterBars.length ?? 0;
+    const a = Number.parseInt(fromInput.value, 10) - 1;
+    const b = Number.parseInt(toInput.value, 10) - 1;
+    if (!Number.isFinite(a) || !Number.isFinite(b) || n === 0) return null;
+    const from = clamp(Math.min(a, b), 0, n - 1);
+    const to = clamp(Math.max(a, b), 0, n - 1);
+    return { from, to };
+  }
+
+  function loopActive(): boolean {
+    return hasTab && loopCheck.input.checked && readLoop() !== null;
+  }
+
+  function currentRange(): RangeInfo {
+    const n = score?.masterBars.length ?? 0;
+    const lp = loopActive() ? readLoop() : null;
+    if (lp) {
+      return {
+        fromBar: lp.from,
+        toBar: lp.to,
+        startTick: barTicks[lp.from] ?? 0,
+        endTick: lp.to + 1 < n ? barTicks[lp.to + 1] : totalTicks,
+        looped: true,
+      };
+    }
+    return { fromBar: 0, toBar: Math.max(0, n - 1), startTick: 0, endTick: totalTicks, looped: false };
+  }
+
+  // ---------------------------------------------------------------- teardown
+
+  function disposeMetronome(): void {
+    if (metro) {
+      metro.dispose();
+      metro = null;
+    }
+  }
+
+  function disposePlayback(): void {
+    abortPass();
+    stopWait(false);
+    stopReview();
+    if (readyTimer !== null) {
+      clearInterval(readyTimer);
+      readyTimer = null;
+    }
+    disposeMetronome();
+    for (const u of stemUnsubs.splice(0)) u();
+    extOutput = null;
+    if (api) {
+      try {
+        api.destroy();
+      } catch {
+        // Already destroyed.
+      }
+      api = null;
+    }
+    host?.remove();
+    host = null;
+    overlay.setApi(null);
+    if (stem) {
+      stem.dispose();
+      stem = null;
+    }
+    ready = false;
+  }
+
+  function teardown(): void {
+    stopAll(false);
+    listener.stop();
+    disposePlayback();
+    if (metroCtx) {
+      void metroCtx.close().catch(() => undefined);
+      metroCtx = null;
+    }
+    score = null;
+    tempoMap = null;
+    barTicks = [];
+    rawEvents = [];
+    events = [];
+    beatById.clear();
+    decoded = null;
+    trainer = null;
+    loopA = null;
+    loopB = null;
+    soloSaved = null;
+    history.length = 0;
+    historyList.replaceChildren();
+    resultBox.hidden = true;
+    resultBox.replaceChildren();
+    attemptsCache = [];
+    weakBody.replaceChildren();
+    setNotice(null);
+    setError(null);
+    setFeedback('');
+    micNotice.hidden = true;
+  }
+
+  // ---------------------------------------------------------------- loading
+
+  async function loadSongById(id: number, params: NavParams): Promise<void> {
+    const token = ++loadToken;
+    let rec: SongRecord | undefined;
+    try {
+      rec = await getSong(id);
+    } catch (err) {
+      showEmpty(`No se pudo abrir la canción: ${errText(err)}`);
+      return;
+    }
+    if (token !== loadToken) return;
+    if (!rec) {
+      showEmpty('Esa canción ya no está en la biblioteca.');
+      return;
+    }
+    // Chord sheets saved before versions existed get the easy version (their tab is regenerated).
+    if (rec.cifra && rec.cifra.version === undefined) {
+      try {
+        await setCifraVersion(id, 'facil');
+        rec = (await getSong(id)) ?? rec;
+      } catch {
+        // Keep the stored tab; the version select still works.
+      }
+    }
+    void touchSong(id).catch(() => undefined);
+    const tabFiles = rec.files.filter((f) => f.role === 'tab');
+    const isMidi = (f: SongFile): boolean => /\.(mid|midi)$/i.test(f.name);
+    const tabFile = tabFiles.find((f) => !isMidi(f)) ?? null;
+    const c: Content = {
+      song: rec,
+      title: rec.title,
+      artist: rec.artist,
+      tab: tabFile
+        ? /\.(atex|alphatex)$/i.test(tabFile.name)
+          ? { kind: 'tex', text: '' }
+          : { kind: 'blob', blob: tabFile.blob, name: tabFile.name }
+        : null,
+      tabMessage: !tabFile && tabFiles.length > 0 ? MIDI_MESSAGE : null,
+      audio: rec.files.filter((f) => f.role === 'mix' || f.role === 'stem'),
+      isExercise: false,
+      attemptMode: null,
+    };
+    if (tabFile && c.tab?.kind === 'tex') {
+      try {
+        c.tab = { kind: 'tex', text: await tabFile.blob.text() };
+      } catch (err) {
+        c.tab = null;
+        c.tabMessage = `No se pudo leer la tablatura: ${errText(err)}`;
+      }
+    }
+    if (token !== loadToken) return;
+    await startContent(c, token, params);
+  }
+
+  async function loadExercise(params: NavParams): Promise<void> {
+    const token = ++loadToken;
+    const rec = newSongRecord({ title: params.title ?? 'Ejercicio', artist: 'Ejercicio generado', folder: 'Ejercicios' });
+    const c: Content = {
+      song: rec,
+      title: rec.title,
+      artist: rec.artist,
+      tab: { kind: 'tex', text: params.alphaTex ?? '' },
+      tabMessage: null,
+      audio: [],
+      isExercise: true,
+      attemptMode: params.mode === 'warmup' ? 'warmup' : null,
+    };
+    await startContent(c, token, params);
+  }
+
+  function showEmpty(message?: string): void {
+    main.hidden = true;
+    emptyBox.hidden = false;
+    const p = emptyBox.querySelector('p');
+    if (p) p.textContent = message ?? 'Todavía no has elegido nada para practicar. Abre una canción de la Biblioteca.';
+  }
+
+  /** Switches the chord sheet between the easy and the original version, then reloads the song. */
+  async function changeCifraVersion(id: number | undefined, version: 'facil' | 'original'): Promise<void> {
+    if (id === undefined) return;
+    try {
+      await setCifraVersion(id, version);
+    } catch (err) {
+      setError(`No se pudo cambiar la versión: ${errText(err)}`);
+      return;
+    }
+    await loadSongById(id, { songId: id });
+  }
+
+  /** Shows the version, difficulty, capo, key, tuning and the chord sheet of a Cifra Club song (hidden otherwise). */
+  function renderCifra(rec: SongRecord | null): void {
+    const info = rec?.cifra;
+    cifraBanner.replaceChildren();
+    cifraSheet.replaceChildren();
+    cifraBanner.hidden = !info;
+    cifraSheet.hidden = !info;
+    if (!rec || !info) return;
+    const data: CifraVersionData = cifraVersionData(info);
+    const shown = data.parsed;
+
+    const select = el(
+      'select',
+      { attrs: { 'aria-label': 'Versión de la cifra' } },
+      [
+        el('option', { text: 'Fácil: solo acordes simples, sin punteo', attrs: { value: 'facil' } }),
+        el('option', { text: 'Original (con punteo)', attrs: { value: 'original' } }),
+      ],
+    );
+    select.value = data.version;
+    select.addEventListener('change', () => void changeCifraVersion(rec.id, select.value === 'original' ? 'original' : 'facil'));
+    cifraBanner.append(el('p', { className: 'pr-cifra-version' }, [el('label', {}, [el('span', { text: 'Versión: ' }), select])]));
+
+    const dKey = difficultyKey(rec);
+    const shownDifficulty = withManualRating(dKey, data.difficulty);
+    cifraBanner.append(el('p', {}, [difficultyPill(shownDifficulty)]));
+    const ratingSelect = el(
+      'select',
+      { attrs: { 'aria-label': 'Dificultad de 1 a 10' } },
+      Array.from({ length: 10 }, (_, i) => el('option', { text: String(i + 1), attrs: { value: String(i + 1) } })),
+    );
+    ratingSelect.value = String(shownDifficulty.rating);
+    ratingSelect.addEventListener('change', () => {
+      setManualRating(dKey, Number(ratingSelect.value));
+      renderCifra(rec);
+    });
+    const resetRating = el('button', { text: 'Usar la estimada', attrs: { type: 'button' } });
+    resetRating.hidden = getManualRating(dKey) === null;
+    resetRating.addEventListener('click', () => {
+      setManualRating(dKey, null);
+      renderCifra(rec);
+    });
+    cifraBanner.append(
+      el('p', { className: 'small' }, [
+        el('label', {}, [el('span', { text: 'Tu dificultad (1-10): ' }), ratingSelect]),
+        document.createTextNode(` estimada: ${data.difficulty.rating}/10 `),
+        resetRating,
+      ]),
+    );
+    cifraBanner.append(el('ul', { className: 'pr-cifra-reasons' }, shownDifficulty.reasons.map((r) => el('li', { text: r }))));
+
+    if (shown.capo > 0) {
+      cifraBanner.append(el('p', { className: 'pr-capo-big', text: `⚠ Esta canción necesita capo en el traste ${shown.capo}` }));
+    }
+    if (data.version === 'facil' && data.easy.changes.length > 0) {
+      cifraBanner.append(
+        el('p', {
+          className: 'small',
+          text: `Cambios respecto a la original: ${data.easy.changes.map((c) => `${c.from} → ${c.to}`).join(', ')}`,
+        }),
+      );
+    }
+
+    const parts = [shown.capo > 0 ? capoLabel(shown.capo) : 'Sin capo'];
+    if (info.key) parts.push(`Tono: ${info.key}`);
+    parts.push(`Afinación: ${info.tuningName}`);
+    cifraBanner.append(el('p', { className: 'pr-cifra-line', text: parts.join(' · ') }));
+
+    const steps = tuningInstructions(info.tuning);
+    if (steps.length > 0) {
+      cifraBanner.append(
+        el('p', { text: 'Antes de tocar, afina así:' }),
+        el('ul', {}, steps.map((s) => el('li', { text: s }))),
+        el('p', { className: 'small muted', text: 'Usa el afinador de arriba: toca cada cuerda al aire.' }),
+      );
+    }
+    if (shown.capo > 0) {
+      cifraBanner.append(
+        el('p', {
+          className: 'small muted',
+          text: 'Los números de la tab y los acordes son relativos al capo (traste 0 = el capo).',
+        }),
+      );
+    }
+    if (info.sourceUrl) {
+      cifraBanner.append(
+        el('a', {
+          text: 'Ver en Cifra Club ↗',
+          attrs: { href: info.sourceUrl, target: '_blank', rel: 'noopener' },
+        }),
+      );
+    }
+
+    cifraSheet.append(
+      el('summary', { text: 'Cifra (acordes y letra)' }),
+      el('pre', { className: 'pr-cifra' }, [cifraNodes(shown.text)]),
+    );
+  }
+
+  async function startContent(c: Content, token: number, params: NavParams): Promise<void> {
+    teardown();
+    content = c;
+    song = c.song;
+    hasTab = c.tab !== null;
+    hasAudio = c.audio.length > 0;
+    useAudio = hasAudio;
+    speed = 1;
+    speedRange.value = '100';
+    speedLabel.textContent = '100 %';
+    semiRange.value = String(clamp(song.semitones, -6, 6));
+    semiLabel.textContent = semiRange.value;
+    offsetInput.value = String(Math.round(song.audioOffsetMs));
+    pendingLoop =
+      params.fromBar !== undefined && params.toBar !== undefined
+        ? { from: Math.min(params.fromBar, params.toBar), to: Math.max(params.fromBar, params.toBar) }
+        : null;
+    fromInput.value = '1';
+    toInput.value = '1';
+    loopCheck.input.checked = false;
+    // Chord sheets have no real rhythm, so they default to "Espera la nota".
+    const chordDefault = c.song.cifra !== undefined && !c.isExercise && params.mode === undefined;
+    mode = !hasTab
+      ? 'listen'
+      : params.mode === 'wait' || params.mode === 'speed'
+        ? params.mode
+        : chordDefault
+          ? 'wait'
+          : 'play';
+    modeSelect.value = mode;
+    for (const o of Array.from(modeSelect.options)) o.disabled = !hasTab && o.value !== 'listen';
+    heatOn = false;
+    heatCheck.input.checked = false;
+
+    emptyBox.hidden = true;
+    main.hidden = false;
+    titleEl.textContent = c.title || 'Sin título';
+    artistEl.textContent = c.artist;
+    artistEl.hidden = !c.artist;
+    renderCifra(c.isExercise ? null : c.song);
+    aboutBody.replaceChildren(el('p', { className: 'muted', text: 'Cargando…' }));
+    sourceField.hidden = !(hasTab && hasAudio);
+    sourceSelect.value = 'audio';
+    wrap.hidden = !hasTab;
+    aoPanel.hidden = hasTab;
+    trackField.hidden = !hasTab;
+    liveBox.hidden = !hasTab;
+    heatCheck.label.hidden = !hasTab;
+    countInCheck.label.hidden = !hasTab;
+    recordCheck.label.hidden = !hasTab;
+    syncPanel.hidden = !(hasTab && hasAudio);
+    syncPanel.open = false;
+    updateModeUi();
+    if (c.tabMessage) setNotice(c.tabMessage);
+    if (!hasTab && !hasAudio) {
+      setError('Esta canción no tiene tablatura ni audio que se pueda abrir.');
+      return;
+    }
+    setNotice(c.tabMessage ?? 'Cargando…');
+    playBtn.disabled = true;
+
+    try {
+      if (hasAudio) await prepareAudio(token);
+      if (token !== loadToken) return;
+      await buildPlayback(token);
+    } catch (err) {
+      if (token !== loadToken) return;
+      setError(`No se pudo cargar: ${errText(err)}`);
+      setNotice(null);
+    }
+    if (token === loadToken && hasTab === false && !c.tabMessage) setNotice(null);
+  }
+
+  /** Decodes every audio file once (the buffers are reused when switching audio/synth). */
+  async function prepareAudio(token: number): Promise<void> {
+    if (decoded || !content) return;
+    setNotice('Decodificando el audio…');
+    const ctx = new AudioContext();
+    const out: StemSource[] = [];
+    try {
+      for (const f of content.audio) {
+        const kind: StemSourceKind = f.role === 'mix' ? 'mix' : (f.stem ?? 'other');
+        try {
+          out.push({ kind, buffer: await StemPlayer.decode(ctx, f.blob) });
+        } catch {
+          setError(`No se pudo decodificar «${f.name}». Prueba con otro formato (mp3, wav u ogg).`);
+        }
+        if (token !== loadToken) return;
+      }
+    } finally {
+      void ctx.close().catch(() => undefined);
+    }
+    if (token !== loadToken) return;
+    if (out.length === 0) {
+      hasAudio = false;
+      useAudio = false;
+      if (!hasTab) throw new Error('El audio no se pudo decodificar.');
+      sourceField.hidden = true;
+      return;
+    }
+    decoded = out;
+    setNotice(null);
+  }
+
+  /** (Re)creates the stem player, alphaTab and the metronome for the current source. */
+  async function buildPlayback(token: number): Promise<void> {
+    disposePlayback();
+    ready = false;
+    playBtn.disabled = true;
+    if (audioMode() && decoded) {
+      const sp = await StemPlayer.create();
+      if (token !== loadToken) {
+        sp.dispose();
+        return;
+      }
+      stem = sp;
+      await sp.load(decoded);
+      if (token !== loadToken) return;
+      const sv = song?.stemVolumes ?? {};
+      for (const s of decoded) {
+        if (s.kind === 'mix') continue;
+        sp.setVolume(s.kind, sv[s.kind as StemKind] ?? (s.kind === 'guitar' ? 0 : 1));
+      }
+      sp.semitones = song?.semitones ?? 0;
+      sp.playbackRate = speed;
+      stemUnsubs.push(
+        sp.time.on((ms) => {
+          extOutput?.updatePosition(ms);
+          if (!hasTab) onAudioPosition(ms);
+        }),
+        sp.ended.on(() => {
+          if (hasTab) {
+            try {
+              api?.stop();
+            } catch {
+              // ignore
+            }
+          } else {
+            onAudioEnded();
+          }
+        }),
+      );
+      buildMixer();
+    } else {
+      mixer.hidden = true;
+    }
+
+    if (hasTab) {
+      await createApi(token);
+    } else {
+      ready = true;
+      aoSlider.max = String(Math.round(stem?.backingTrackDuration ?? 0));
+      aoTime.textContent = `0:00 / ${fmtTime(stem?.backingTrackDuration ?? 0)}`;
+      onReady();
+      ensureBeats();
+    }
+    if (token !== loadToken) return;
+    rebuildMetronome();
+  }
+
+  // ---------------------------------------------------------------- alphaTab
+
+  async function createApi(token: number): Promise<void> {
+    if (!content?.tab) return;
+    const ext = audioMode();
+    host = el('div', { className: 'pr-host' });
+    wrap.insertBefore(host, overlayLayer);
+    const base = document.baseURI;
+    const settings: alphaTab.json.SettingsJson = {
+      core: { fontDirectory: new URL('./font/', base).href },
+      display: { layoutMode: alphaTab.LayoutMode.Page, staveProfile: alphaTab.StaveProfile.Tab },
+      player: {
+        enablePlayer: true,
+        playerMode: ext ? alphaTab.PlayerMode.EnabledExternalMedia : alphaTab.PlayerMode.EnabledSynthesizer,
+        scrollElement: wrap,
+        ...(ext ? {} : { soundFont: new URL('./soundfont/sonivox.sf2', base).href }),
+      },
+    };
+    let parsed: alphaTab.model.Score;
+    try {
+      const parseSettings = new alphaTab.Settings();
+      if (content.tab.kind === 'tex') {
+        parsed = alphaTab.importer.ScoreLoader.loadAlphaTex(content.tab.text, parseSettings);
+      } else {
+        const bytes = new Uint8Array(await content.tab.blob.arrayBuffer());
+        parsed = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, parseSettings);
+      }
+    } catch (err) {
+      throw new Error(`No se pudo leer la tablatura (${errText(err)}). Comprueba que el archivo sea Guitar Pro, MusicXML o alphaTex.`);
+    }
+    if (token !== loadToken) return;
+    if (parsed.tracks.length === 0 || parsed.masterBars.length === 0) throw new Error('La tablatura está vacía.');
+
+    const a = new alphaTab.AlphaTabApi(host, settings);
+    api = a;
+    a.scoreLoaded.on((s) => {
+      if (api === a) onScoreLoaded(s);
+    });
+    a.renderFinished.on(() => {
+      if (api === a) overlay.refresh();
+    });
+    a.postRenderFinished.on(() => {
+      if (api === a) overlay.refresh();
+    });
+    a.playerReady.on(() => {
+      if (api === a) {
+        attachExternal();
+        onReady();
+      }
+    });
+    a.playerStateChanged.on((e) => {
+      if (api === a) onStateChanged(e.state === 1, e.stopped);
+    });
+    a.playerPositionChanged.on((e) => {
+      if (api === a) onPosition(e.currentTick, e.isSeek);
+    });
+    a.playerFinished.on(() => {
+      if (api === a) endPass('finished');
+    });
+    a.playbackRangeChanged.on((e) => {
+      if (api === a) onRangeChanged(e.playbackRange);
+    });
+    a.beatMouseDown.on((beat) => {
+      if (api === a) onBeatClick(beat);
+    });
+    a.error.on((e) => {
+      if (api === a) setError(`Error de alphaTab: ${errText(e)}`);
+    });
+
+    const trackIdx = clamp(song?.trackIndex ?? 0, 0, parsed.tracks.length - 1);
+    a.renderScore(parsed, [trackIdx]);
+    // Fallback: some builds do not report readiness through an event.
+    readyTimer = setInterval(() => {
+      if (api === a && a.isReadyForPlayback) {
+        attachExternal();
+        onReady();
+      }
+    }, 300);
+  }
+
+  function attachExternal(): void {
+    if (!api || !stem || extOutput) return;
+    const p = api.player as unknown as { output?: ExtOutput } | null;
+    const out = p?.output;
+    if (out && 'handler' in out) {
+      out.handler = stem;
+      extOutput = out;
+    }
+  }
+
+  function onScoreLoaded(s: alphaTab.model.Score): void {
+    score = s;
+    tempoMap = buildTempoMap(s);
+    barTicks = masterBarStartTicks(s);
+    const last = s.masterBars[s.masterBars.length - 1];
+    totalTicks =
+      (barTicks[barTicks.length - 1] ?? 0) +
+      (last.timeSignatureNumerator * 960 * 4) / last.timeSignatureDenominator;
+    const idx = clamp(song?.trackIndex ?? 0, 0, s.tracks.length - 1);
+
+    trackSelect.replaceChildren(
+      ...s.tracks.map((t, i) => el('option', { text: t.name?.trim() || `Pista ${i + 1}`, attrs: { value: String(i) } })),
+    );
+    trackSelect.value = String(idx);
+    trackField.hidden = s.tracks.length < 2;
+    fromInput.max = String(s.masterBars.length);
+    toInput.max = String(s.masterBars.length);
+    barPointInput.max = String(s.masterBars.length);
+
+    rebuildEvents();
+    buildProfile(idx);
+
+    if (audioMode()) {
+      applySyncPoints(false);
+      attachExternal();
+    }
+    if (pendingLoop) {
+      const n = s.masterBars.length;
+      const from = clamp(pendingLoop.from, 0, n - 1);
+      const to = clamp(pendingLoop.to, 0, n - 1);
+      fromInput.value = String(from + 1);
+      toInput.value = String(to + 1);
+      loopCheck.input.checked = true;
+    }
+    overlay.setApi(api, s.masterBars.length);
+    updateOverlayRange();
+    void refreshHeat();
+    if (events.length === 0) {
+      setNotice('Esta pista no tiene notas que se puedan verificar. Prueba con otra pista.');
+    } else if (!content?.tabMessage) {
+      setNotice(null);
+    }
+  }
+
+  function onReady(): void {
+    if (ready && !playBtn.disabled) return;
+    ready = true;
+    playBtn.disabled = false;
+    if (api) {
+      try {
+        api.playbackSpeed = speed;
+        applySynthTranspose();
+        applyMuteSynth();
+        applyLoop();
+      } catch {
+        // The player may not accept it yet; it is applied again on play.
+      }
+    }
+    if (readyTimer !== null) {
+      clearInterval(readyTimer);
+      readyTimer = null;
+    }
+    updatePlayButton();
+  }
+
+  function rebuildEvents(): void {
+    rawEvents = [];
+    events = [];
+    beatById.clear();
+    if (!score) return;
+    const ti = clamp(song?.trackIndex ?? 0, 0, score.tracks.length - 1);
+    try {
+      rawEvents = extractEvents(score, ti);
+    } catch {
+      rawEvents = [];
+    }
+    for (const bar of score.tracks[ti].staves[0].bars) {
+      const voice = bar.voices[0];
+      if (!voice) continue;
+      for (const b of voice.beats) beatById.set(b.id, b);
+    }
+    applySemitonesToEvents();
+  }
+
+  /** Pitch-shifted audio makes the player tune accordingly: the expected pitches shift too. */
+  function applySemitonesToEvents(): void {
+    const semi = song?.semitones ?? 0;
+    events = rawEvents.map((e) =>
+      semi === 0
+        ? e
+        : {
+            ...e,
+            pitches: e.pitches.map((p) => p + semi),
+            pitchClasses: [...new Set(e.pitchClasses.map((pc) => (((pc + semi) % 12) + 12) % 12))].sort((a, b) => a - b),
+          },
+    );
+  }
+
+  function buildProfile(trackIndex: number): void {
+    if (!score) return;
+    try {
+      const p = songProfile(score, trackIndex);
+      aboutBody.replaceChildren(
+        el('ul', {}, p.summary.map((l) => el('li', { text: l }))),
+        el('p', { className: 'muted small', text: `${p.notes} notas · ${p.chords} acordes · ${score.masterBars.length} compases` }),
+      );
+    } catch {
+      aboutBody.replaceChildren(el('p', { className: 'muted', text: 'No hay datos de esta pista.' }));
+    }
+  }
+
+  function applySynthTranspose(): void {
+    if (!api || !score || audioMode()) return;
+    try {
+      api.changeTrackTranspositionPitch(
+        score.tracks.filter((t) => !t.staves[0]?.isPercussion),
+        song?.semitones ?? 0,
+      );
+    } catch {
+      // Not available yet.
+    }
+  }
+
+  function applyMuteSynth(): void {
+    if (!api || !score || audioMode()) return;
+    const ti = clamp(song?.trackIndex ?? 0, 0, score.tracks.length - 1);
+    try {
+      api.changeTrackMute([score.tracks[ti]], muteSynth.input.checked);
+    } catch {
+      // Not available yet.
+    }
+  }
+
+  // ---------------------------------------------------------------- loop
+
+  function updateOverlayRange(): void {
+    const lp = loopActive() ? readLoop() : null;
+    overlay.setRange(lp);
+  }
+
+  function applyLoop(): void {
+    if (!api || !score) return;
+    settingRange = true;
+    try {
+      if (loopActive()) {
+        const r = currentRange();
+        api.playbackRange = { startTick: r.startTick, endTick: r.endTick };
+        api.isLooping = true;
+        if (!playingNow()) api.tickPosition = r.startTick;
+      } else {
+        api.playbackRange = null;
+        api.isLooping = false;
+      }
+    } catch {
+      // Applied again when the player is ready.
+    }
+    setTimeout(() => {
+      settingRange = false;
+    }, 0);
+    updateOverlayRange();
+    trainer = null;
+    abortPass();
+  }
+
+  function clearLoop(): void {
+    loopCheck.input.checked = false;
+    applyLoop();
+  }
+
+  function setLoopBars(from: number, to: number): void {
+    fromInput.value = String(from + 1);
+    toInput.value = String(to + 1);
+    loopCheck.input.checked = true;
+    applyLoop();
+  }
+
+  function onRangeChanged(range: { startTick: number; endTick: number } | null): void {
+    if (settingRange) return;
+    if (!range) {
+      loopCheck.input.checked = false;
+      updateOverlayRange();
+      return;
+    }
+    const from = barOfTick(range.startTick);
+    const to = Math.max(from, barOfTick(Math.max(range.startTick, range.endTick - 1)));
+    fromInput.value = String(from + 1);
+    toInput.value = String(to + 1);
+    loopCheck.input.checked = true;
+    if (api) api.isLooping = true;
+    updateOverlayRange();
+    trainer = null;
+    abortPass();
+  }
+
+  for (const input of [fromInput, toInput]) {
+    input.addEventListener('change', () => {
+      if (loopCheck.input.checked) applyLoop();
+      else updateOverlayRange();
+    });
+  }
+  loopCheck.input.addEventListener('change', () => {
+    if (loopCheck.input.checked && !readLoop()) {
+      loopCheck.input.checked = false;
+      return;
+    }
+    applyLoop();
+  });
+
+  // ---------------------------------------------------------------- transport
+
+  function updatePlayButton(): void {
+    const busy = playingNow() || waitRun !== null || countInCancel !== null;
+    playBtn.textContent = busy ? '⏸ Pausa' : mode === 'wait' ? '▶ Empezar' : '▶ Reproducir';
+    if (waitRun) playBtn.textContent = '■ Terminar';
+  }
+
+  async function onPlayClick(): Promise<void> {
+    if (!content) return;
+    if (waitRun) {
+      stopWait(true);
+      return;
+    }
+    if (countInCancel) {
+      countInCancel();
+      return;
+    }
+    if (playingNow()) {
+      pauseNow();
+      return;
+    }
+    await startPlay();
+  }
+
+  function pauseNow(): void {
+    if (hasTab) api?.pause();
+    else stem?.pause();
+    updatePlayButton();
+  }
+
+  function stopAll(userAction: boolean): void {
+    countInCancel?.();
+    stopReview();
+    if (waitRun) stopWait(true);
+    if (hasTab) {
+      endPass('stop');
+      try {
+        api?.stop();
+      } catch {
+        // ignore
+      }
+    } else if (stem) {
+      stem.pause();
+      stem.seekTo(loopA ?? 0);
+    }
+    if (userAction) setFeedback('');
+    updatePlayButton();
+  }
+
+  async function startPlay(): Promise<void> {
+    if (!ready) {
+      setNotice('El reproductor aún se está cargando; espera un momento.');
+      return;
+    }
+    // Resume the audio contexts inside the user gesture.
+    void stem?.context.resume();
+    void metroCtx?.resume();
+    stopReview();
+    suppressPasses = false;
+    if (mode === 'wait') {
+      await startWait();
+      return;
+    }
+    const verify = hasTab && (mode === 'play' || mode === 'speed');
+    if (mode === 'speed') {
+      if (!ensureTrainer()) return;
+    }
+    if (verify) {
+      await ensureListening();
+      if (!active) return;
+    }
+    if (verify && countInCheck.input.checked) {
+      const ok = await runCountIn();
+      if (!ok) return;
+    }
+    doPlay();
+  }
+
+  function doPlay(): void {
+    try {
+      if (hasTab) {
+        if (api) {
+          if (!loopActive()) {
+            api.playbackRange = null;
+            api.isLooping = false;
+          }
+          api.play();
+        }
+      } else {
+        stem?.play();
+      }
+    } catch (err) {
+      setError(`No se pudo reproducir: ${errText(err)}`);
+    }
+    updatePlayButton();
+  }
+
+  function onStateChanged(playing: boolean, stopped: boolean): void {
+    updatePlayButton();
+    if (!playing) endPass(stopped ? 'stop' : 'pause');
+  }
+
+  // ---------------------------------------------------------------- speed / pitch
+
+  function setSpeed(frac: number): void {
+    speed = clamp(frac, 0.25, 1.5);
+    speedRange.value = String(Math.round(speed * 100));
+    speedLabel.textContent = `${Math.round(speed * 100)} %`;
+    abortPass();
+    if (api) {
+      try {
+        api.playbackSpeed = speed;
+      } catch {
+        // ignore
+      }
+    }
+    if (stem && (!hasTab || !api)) stem.playbackRate = speed;
+  }
+
+  speedRange.addEventListener('input', () => {
+    if (mode === 'speed' && trainer) trainer = null;
+    setSpeed(Number(speedRange.value) / 100);
+  });
+
+  function setSemitones(n: number): void {
+    const v = clamp(Math.round(n), -6, 6);
+    semiLabel.textContent = v > 0 ? `+${v}` : String(v);
+    persist({ semitones: v });
+    if (stem) stem.semitones = v;
+    applySynthTranspose();
+    applySemitonesToEvents();
+    abortPass();
+  }
+
+  semiRange.addEventListener('input', () => setSemitones(Number(semiRange.value)));
+  semiField.title =
+    'Cambia el tono del audio (o del sintetizador) sin cambiar la velocidad. Al verificar, las notas esperadas se transportan igual: afina tu guitarra o usa cejilla para tocar en ese tono.';
+
+  // ---------------------------------------------------------------- track / source / mode
+
+  trackSelect.addEventListener('change', () => {
+    if (!api || !score) return;
+    const i = Number(trackSelect.value);
+    persist({ trackIndex: i });
+    abortPass();
+    stopWait(false);
+    try {
+      api.renderTracks([score.tracks[i]]);
+    } catch (err) {
+      setError(`No se pudo cambiar de pista: ${errText(err)}`);
+    }
+    rebuildEvents();
+    buildProfile(i);
+    overlay.clearMarks();
+    setTimeout(() => {
+      applySynthTranspose();
+      applyMuteSynth();
+    }, 300);
+  });
+
+  sourceSelect.addEventListener('change', () => {
+    const wantAudio = sourceSelect.value === 'audio';
+    if (wantAudio === useAudio || !content) return;
+    stopAll(false);
+    useAudio = wantAudio;
+    const token = loadToken;
+    const lp = loopActive() ? readLoop() : null;
+    pendingLoop = lp;
+    setNotice(wantAudio ? 'Cambiando al audio original…' : 'Cargando el sintetizador…');
+    void buildPlayback(token)
+      .then(() => {
+        if (token === loadToken) setNotice(null);
+      })
+      .catch((err) => setError(`No se pudo cambiar de fuente: ${errText(err)}`));
+    syncPanel.hidden = !(hasTab && hasAudio && useAudio);
+    muteSynth.label.hidden = useAudio;
+  });
+
+  muteSynth.input.addEventListener('change', () => applyMuteSynth());
+
+  modeSelect.addEventListener('change', () => {
+    stopAll(false);
+    mode = modeSelect.value as Mode;
+    trainer = null;
+    overlay.clearMarks();
+    overlay.showCurrent(null);
+    updateModeUi();
+    updatePlayButton();
+  });
+
+  function updateModeUi(): void {
+    const verifying = mode === 'play' || mode === 'speed';
+    trField.hidden = mode !== 'speed';
+    trInfo.hidden = mode !== 'speed';
+    countInCheck.label.hidden = !hasTab || !verifying;
+    recordCheck.label.hidden = !hasTab || !verifying;
+    liveBox.hidden = !hasTab || mode === 'listen';
+    muteSynth.label.hidden = !hasTab || audioMode();
+    meter.parentElement?.toggleAttribute('hidden', mode === 'wait');
+    if (mode === 'speed') {
+      trInfo.textContent =
+        'Elige un bucle (compases desde/hasta). Empiezo despacio y subo de 5 en 5 % cada vez que lo tocas limpio.';
+    }
+    micNotice.hidden = true;
+    if (verifying || mode === 'wait') showMicHints();
+    setFeedback(
+      mode === 'wait'
+        ? 'Pulsa «Empezar»: el cursor se queda en cada nota hasta que la toques.'
+        : mode === 'listen'
+          ? 'Solo escuchar: no se usa el micrófono.'
+          : '',
+    );
+  }
+
+  function showMicHints(): void {
+    const parts: string[] = [];
+    if (mode === 'play' || mode === 'speed') parts.push('Usa auriculares: si no, el micrófono recogerá la pista y fallará la corrección.');
+    if (!hasCalibratedLatency()) parts.push('Aún no has calibrado la latencia, así que los tiempos pueden salir desplazados.');
+    micNotice.replaceChildren(parts.join(' '));
+    if (!hasCalibratedLatency()) {
+      micNotice.append(' ', button('Ir a «Micrófono y calibración»', () => app.navigate('laboratorio')));
+    }
+    micNotice.hidden = parts.length === 0;
+  }
+
+  async function ensureListening(): Promise<boolean> {
+    if (listener.active) return true;
+    const mic = await listener.start();
+    if (!mic) {
+      micNotice.hidden = false;
+      micNotice.replaceChildren(
+        'No hay micrófono disponible: se reproduce sin verificar lo que tocas. Pulsa «Activar micrófono» arriba para activarlo.',
+      );
+      return false;
+    }
+    showMicHints();
+    return true;
+  }
+
+  // ---------------------------------------------------------------- mixer
+
+  function buildMixer(): void {
+    mixerBody.replaceChildren();
+    soloSaved = null;
+    soloBtn.textContent = 'Solo guitarra';
+    const stems = (decoded ?? []).filter((s) => s.kind !== 'mix');
+    if (!stem || stems.length === 0) {
+      mixer.hidden = true;
+      return;
+    }
+    mixer.hidden = false;
+    soloBtn.hidden = !stems.some((s) => s.kind === 'guitar');
+    for (const s of stems) {
+      const kind = s.kind as StemKind;
+      const r = rangeInput(0, 100, 5, Math.round(stem.getVolume(kind) * 100), STEM_LABELS[kind]);
+      const val = el('span', { className: 'pr-val', text: `${r.value} %` });
+      r.dataset.kind = kind;
+      r.addEventListener('input', () => {
+        val.textContent = `${r.value} %`;
+        stem?.setVolume(kind, Number(r.value) / 100);
+        persist({ stemVolumes: { ...(song?.stemVolumes ?? {}), [kind]: Number(r.value) / 100 } });
+      });
+      mixerBody.append(field(STEM_LABELS[kind], el('span', { className: 'pr-inline' }, [r, val])));
+    }
+  }
+
+  function setMixerValue(kind: StemSourceKind, v: number): void {
+    stem?.setVolume(kind, v);
+    const r = mixerBody.querySelector<HTMLInputElement>(`input[data-kind="${kind}"]`);
+    if (r) {
+      r.value = String(Math.round(v * 100));
+      r.dispatchEvent(new Event('input'));
+    }
+  }
+
+  function toggleSolo(): void {
+    if (!stem) return;
+    const kinds = (decoded ?? []).filter((s) => s.kind !== 'mix').map((s) => s.kind);
+    if (soloSaved) {
+      for (const k of kinds) setMixerValue(k, soloSaved[k] ?? (k === 'guitar' ? 0 : 1));
+      soloSaved = null;
+      soloBtn.textContent = 'Solo guitarra';
+    } else {
+      soloSaved = {};
+      for (const k of kinds) {
+        soloSaved[k] = stem.getVolume(k);
+        setMixerValue(k, k === 'guitar' ? 1 : 0);
+      }
+      soloBtn.textContent = 'Quitar solo (volver a la mezcla)';
+    }
+  }
+
+  // ---------------------------------------------------------------- sync
+
+  function applySyncPoints(updatePlayer: boolean): void {
+    if (!score || !song || !tempoMap) return;
+    const n = score.masterBars.length;
+    const offset = Math.max(0, song.audioOffsetMs);
+    const startsMs = barStartMs(score, tempoMap);
+    const pts = song.syncPoints
+      .filter((p) => p.barIndex > 0 && p.barIndex < n)
+      .sort((a, b) => a.barIndex - b.barIndex);
+    const flat = [{ barIndex: 0, barPosition: 0, barOccurence: 0, millisecondOffset: offset }];
+    for (const p of pts) flat.push({ barIndex: p.barIndex, barPosition: 0, barOccurence: 0, millisecondOffset: p.ms });
+    // Closing point: after the last sync point the audio is assumed to run at the tab's tempo.
+    const lastP = pts.length > 0 ? pts[pts.length - 1] : { barIndex: 0, ms: offset };
+    const endMs = tickToMs(tempoMap, totalTicks);
+    flat.push({
+      barIndex: n - 1,
+      barPosition: 1,
+      barOccurence: 0,
+      millisecondOffset: lastP.ms + (endMs - (startsMs[lastP.barIndex] ?? 0)),
+    });
+    try {
+      score.applyFlatSyncPoints(flat);
+      if (updatePlayer) api?.updateSyncPoints();
+    } catch (err) {
+      setError(`No se pudo aplicar la sincronización: ${errText(err)}`);
+    }
+    syncInfo.textContent =
+      pts.length > 0
+        ? `Puntos fijados: ${pts.map((p) => `compás ${p.barIndex + 1} = ${fmtTime(p.ms)}`).join(' · ')}`
+        : 'Sin puntos extra: el audio va a la velocidad de la tab desde el compás 1.';
+    abortPass();
+  }
+
+  function setOffset(ms: number): void {
+    const v = Math.max(0, Math.round(ms));
+    offsetInput.value = String(v);
+    persist({ audioOffsetMs: v });
+    applySyncPoints(true);
+  }
+
+  function nudgeOffset(d: number): void {
+    setOffset((Number(offsetInput.value) || 0) + d);
+  }
+
+  offsetInput.addEventListener('change', () => setOffset(Number(offsetInput.value) || 0));
+
+  function previewAudio(): void {
+    if (!stem) return;
+    if (api && playingNow()) api.pause();
+    if (stem.isPlaying) {
+      stem.pause();
+      return;
+    }
+    stem.seekTo(0);
+    stem.play();
+  }
+
+  function tapOffset(): void {
+    if (!stem || !audioMode()) return;
+    setOffset(stem.currentTimeMs - getLatencyMs());
+    setFeedback(`Desfase fijado en ${Math.round(song?.audioOffsetMs ?? 0)} ms. Escucha y ajústalo con los botones ±.`, 'good');
+  }
+
+  function setSyncPointHere(): void {
+    if (!stem || !song) return;
+    const bar = clamp((Number.parseInt(barPointInput.value, 10) || 1) - 1, 0, (score?.masterBars.length ?? 1) - 1);
+    const ms = Math.round(stem.currentTimeMs);
+    if (bar === 0) {
+      setOffset(ms);
+      return;
+    }
+    const pts = song.syncPoints.filter((p) => p.barIndex !== bar);
+    pts.push({ barIndex: bar, ms });
+    persist({ syncPoints: pts });
+    applySyncPoints(true);
+  }
+
+  function clearSyncPoints(): void {
+    persist({ syncPoints: [] });
+    applySyncPoints(true);
+  }
+
+  // ---------------------------------------------------------------- metronome
+
+  function ensureMetroCtx(): AudioContext {
+    if (stem) return stem.context;
+    metroCtx ??= new AudioContext();
+    return metroCtx;
+  }
+
+  function rebuildMetronome(): void {
+    disposeMetronome();
+    if (!stem && !hasTab) return;
+    metro = new Metronome(ensureMetroCtx());
+    metro.volume = Number(metroVol.value) / 100;
+    metro.subdivision = Number(metroSub.value) as 1 | 2 | 3 | 4;
+    if (metroOn) startFollow();
+  }
+
+  function currentGrid(): GridBeat[] {
+    if (hasTab && score) return beatGrid(score);
+    const beats = song?.beats ?? [];
+    return beats.map((b) => ({ timeMs: b.time * 1000, downbeat: b.downbeat }));
+  }
+
+  function followPosition(): FollowPosition | null {
+    const ctx = metro ? (stem?.context ?? metroCtx) : null;
+    if (!ctx) return null;
+    const now = performance.now();
+    const playing = playingNow();
+    return {
+      songMs: anchor.songMs + (now - anchor.perfMs) * speed,
+      ctxTime: perfMsToCtx(ctx, now),
+      rate: speed,
+      playing,
+    };
+  }
+
+  function startFollow(): void {
+    if (!metro) return;
+    const grid = currentGrid();
+    if (grid.length === 0) {
+      setNotice(song?.beats === null && !hasTab ? 'Calculando pulsos…' : 'No hay pulsos para el metrónomo en esta canción.');
+      return;
+    }
+    if (score) metro.beatsPerBar = score.masterBars[0].timeSignatureNumerator;
+    metro.follow(grid, followPosition);
+  }
+
+  metroCheck.input.addEventListener('change', () => {
+    metroOn = metroCheck.input.checked;
+    if (!metro) rebuildMetronome();
+    if (!metro) return;
+    void ensureMetroCtx().resume();
+    if (metroOn) startFollow();
+    else metro.unfollow();
+  });
+  metroVol.addEventListener('input', () => {
+    if (metro) metro.volume = Number(metroVol.value) / 100;
+  });
+  metroSub.addEventListener('change', () => {
+    if (!metro) return;
+    metro.subdivision = Number(metroSub.value) as 1 | 2 | 3 | 4;
+    if (metroOn) startFollow();
+  });
+
+  /** One bar of clicks (free mode) at the tempo of the range start, then resolves true. */
+  function runCountIn(): Promise<boolean> {
+    return new Promise((resolve) => {
+      const ctx = ensureMetroCtx();
+      const m = new Metronome(ctx);
+      m.volume = Math.max(0.5, Number(metroVol.value) / 100);
+      let bpm = 100;
+      let beats = 4;
+      let beatMs = 600;
+      if (hasTab && score && tempoMap) {
+        const r = currentRange();
+        const mb = score.masterBars[r.fromBar];
+        const lay = beatLayout(mb.timeSignatureNumerator, mb.timeSignatureDenominator);
+        const seg = [...tempoMap.segments].reverse().find((s) => s.tick <= r.startTick) ?? tempoMap.segments[0];
+        beats = lay.beats;
+        beatMs = (lay.beatTicks / 960) * (60000 / seg.bpm);
+        bpm = seg.bpm;
+      } else if (song?.bpm) {
+        bpm = song.bpm;
+      }
+      m.beatsPerBar = beats;
+      m.bpm = 60000 / (beatMs / speed) || bpm;
+      m.countIn = 1;
+      let done = false;
+      const finish = (ok: boolean): void => {
+        if (done) return;
+        done = true;
+        countInCancel = null;
+        unsub();
+        m.dispose();
+        setFeedback('');
+        updatePlayButton();
+        resolve(ok);
+      };
+      const unsub = m.beat.on((b) => {
+        if (b.beatIndex >= 0) finish(true);
+      });
+      countInCancel = () => finish(false);
+      setFeedback('Cuenta previa… prepárate.');
+      updatePlayButton();
+      m.start();
+    });
+  }
+
+  // ---------------------------------------------------------------- audio-only player
+
+  function onAudioPosition(ms: number): void {
+    anchor = { perfMs: performance.now(), songMs: ms };
+    aoSlider.value = String(Math.round(ms));
+    aoTime.textContent = `${fmtTime(ms)} / ${fmtTime(stem?.backingTrackDuration ?? 0)}`;
+    posEl.textContent = fmtTime(ms);
+  }
+
+  function onAudioEnded(): void {
+    updatePlayButton();
+    aoSlider.value = '0';
+  }
+
+  aoSlider.addEventListener('input', () => stem?.seekTo(Number(aoSlider.value)));
+
+  function markLoop(which: 'A' | 'B'): void {
+    if (!stem) return;
+    const ms = stem.currentTimeMs;
+    if (which === 'A') loopA = ms;
+    else loopB = ms;
+    if (loopA !== null && loopB !== null && loopB > loopA) {
+      stem.setLoop(loopA, loopB);
+      aoLoopText.textContent = `Bucle ${fmtTime(loopA)} – ${fmtTime(loopB)}`;
+    } else {
+      aoLoopText.textContent = which === 'A' ? `A en ${fmtTime(ms)}; marca B` : `B en ${fmtTime(ms)}; marca A`;
+    }
+  }
+
+  /** Estimates beats of audio-only songs (once), without blocking the UI thread at load. */
+  function ensureBeats(): void {
+    if (hasTab || !song || song.beats !== null || !decoded) return;
+    const buf = (decoded.find((s) => s.kind === 'drums') ?? decoded.find((s) => s.kind === 'mix') ?? decoded[0]).buffer;
+    const token = loadToken;
+    setNotice('Calculando pulsos…');
+    setTimeout(() => {
+      if (token !== loadToken) return;
+      try {
+        const est = estimateBeatsFromBuffer(buf);
+        if (est.bpm > 0 && est.beats.length > 0) {
+          persist({ bpm: Math.round(est.bpm), beats: est.beats });
+          setNotice(`Tempo estimado: ${Math.round(est.bpm)} BPM.`);
+          if (metroOn) startFollow();
+        } else {
+          setNotice('No se pudieron detectar los pulsos de esta canción.');
+        }
+      } catch {
+        setNotice('No se pudieron detectar los pulsos de esta canción.');
+      }
+    }, 50);
+  }
+
+  // ---------------------------------------------------------------- position & passes
+
+  function onPosition(tick: number, isSeek: boolean): void {
+    const now = performance.now();
+    const prev = lastTick;
+    lastTick = tick;
+    if (tempoMap) anchor = { perfMs: now, songMs: tickToMs(tempoMap, tick) };
+    const bar = barOfTick(tick);
+    posEl.textContent = `Compás ${bar + 1}`;
+    if (isSeek) barPointInput.value = String(bar + 1);
+    if (!playingNow() || suppressPasses) return;
+    const wantsPass = hasTab && (mode === 'play' || mode === 'speed') && listener.active && events.length > 0;
+    if (!wantsPass) return;
+    const r = currentRange();
+    if (pass && tick < prev - 240) {
+      const nearEnd = prev >= r.endTick - 1920;
+      endPass(r.looped && nearEnd ? 'wrap' : 'seek');
+    }
+    if (!pass) startPass(tick, r);
+  }
+
+  function expectedFor(p: { anchor: Anchor; speed: number }, ev: ExpectedEvent): number {
+    return p.anchor.perfMs + (ev.timeMs - p.anchor.songMs) / p.speed;
+  }
+
+  function startPass(tick: number, r: RangeInfo): void {
+    const atStart = tick <= r.startTick + 960;
+    const from = atStart ? r.startTick - 1 : tick - 30;
+    const inRange = events.filter((e) => e.tick >= from && e.tick < r.endTick);
+    if (inRange.length === 0) return;
+    const fromIdx = inRange[0].index;
+    const toIdx = inRange[inRange.length - 1].index;
+    const s = getSettings();
+    const p: Pass = {
+      matcher: null as unknown as LiveMatcher,
+      results: [],
+      anchor: { ...anchor },
+      startTick: tick,
+      fromIdx,
+      toIdx,
+      fullStart: atStart,
+      completed: false,
+      speed,
+      mode,
+      recorder: null,
+      take: null,
+      songStartMs: audioMode() && stem ? stem.currentTimeMs : anchor.songMs,
+      range: r,
+      discard: false,
+      ui: true,
+      token: loadToken,
+    };
+    p.matcher = new LiveMatcher(events, {
+      mode: 'play',
+      a4: s.a4,
+      toleranceCents: s.toleranceCents,
+      expectedPerfMs: (ev) => expectedFor(p, ev),
+      fromIndex: fromIdx,
+      toIndex: toIdx,
+    });
+    p.matcher.results.on((res) => onPassResult(p, res));
+    listener.register(p.matcher, performance.now() - 800);
+    if (pass) pass.ui = false;
+    for (const f of finishing) f.ui = false;
+    pass = p;
+    ensurePassTimer();
+    overlay.clearMarks();
+    meterDot.style.left = '50%';
+    meterText.textContent = '';
+    setFeedback('Toca con la pista…');
+
+    if (recordCheck.input.checked) {
+      const stream = listener.stream;
+      if (stream) {
+        try {
+          const rec = new TakeRecorder();
+          rec.start(stream);
+          p.recorder = rec;
+        } catch {
+          p.recorder = null;
+        }
+      }
+    }
+  }
+
+  function ensurePassTimer(): void {
+    if (passTimer !== null) return;
+    passTimer = setInterval(() => {
+      const now = performance.now();
+      if (pass) pass.matcher.tick(now);
+      for (const f of finishing) f.matcher.tick(now);
+      if (!pass && finishing.size === 0 && passTimer !== null) {
+        clearInterval(passTimer);
+        passTimer = null;
+      }
+    }, 50);
+  }
+
+  function onPassResult(p: Pass, r: EventResult): void {
+    p.results.push(r);
+    if (!p.ui) return;
+    const beat = beatId2Beat(r.eventIndex);
+    if (r.hit && r.offsetMs !== null) {
+      const off = r.offsetMs;
+      updateMeter(off);
+      if (beat) {
+        overlay.mark(beat, Math.abs(off) <= ON_TIME_MS ? 'good' : 'warn', signedMs(off));
+      }
+    } else if (beat) {
+      overlay.mark(beat, 'bad', 'Fallada');
+    }
+  }
+
+  function beatId2Beat(eventIndex: number): alphaTab.model.Beat | undefined {
+    const ev = events[eventIndex];
+    return ev ? beatById.get(ev.beatId) : undefined;
+  }
+
+  function updateMeter(off: number): void {
+    const pos = clamp(off / METER_RANGE_MS, -1, 1);
+    meterDot.style.left = `${50 + pos * 50}%`;
+    meterDot.classList.toggle('good', Math.abs(off) <= ON_TIME_MS);
+    meterText.textContent = signedMs(off);
+  }
+
+  function abortPass(): void {
+    if (!pass) return;
+    const p = pass;
+    pass = null;
+    listener.unregister(p.matcher);
+    if (p.recorder?.isRecording) void p.recorder.stop().catch(() => undefined);
+  }
+
+  type PassEnd = 'wrap' | 'finished' | 'pause' | 'stop' | 'seek';
+
+  function endPass(reason: PassEnd): void {
+    const p = pass;
+    if (!p) return;
+    pass = null;
+    const nearEnd = lastTick >= p.range.endTick - 960;
+    p.completed = reason === 'wrap' || reason === 'finished' || (reason === 'stop' && nearEnd);
+    if (reason === 'seek') p.discard = true;
+    if (p.recorder?.isRecording) {
+      p.take = p.recorder
+        .stop()
+        .then((t) => ({ blob: t.blob, mimeType: t.mimeType }))
+        .catch(() => null);
+    }
+    finishing.add(p);
+    ensurePassTimer();
+    const lastEv = events[p.toIdx];
+    const now = performance.now();
+    const waitMs = p.completed && lastEv ? clamp(expectedFor(p, lastEv) + PASS_FLUSH_MS - now, 0, 4000) : PASS_FLUSH_MS;
+    setTimeout(() => void finalizePass(p), waitMs);
+  }
+
+  async function finalizePass(p: Pass): Promise<void> {
+    p.matcher.tick(performance.now());
+    listener.unregister(p.matcher);
+    finishing.delete(p);
+    if (p.discard || p.results.length < MIN_SAVED_RESULTS) return;
+    if (p.mode === 'speed' && !(p.completed && p.fullStart)) return;
+    if (p.token !== loadToken) return;
+
+    const results = [...p.results].sort((a, b) => a.eventIndex - b.eventIndex);
+    const sc = computeScore(results, p.mode);
+    const bars = barStats(results);
+    const barsUsed = bars.map((b) => b.bar);
+    const rec: AttemptRecord = {
+      songId: song?.id ?? null,
+      date: Date.now(),
+      mode: content?.attemptMode && p.mode === 'play' ? content.attemptMode : p.mode,
+      fromBar: Math.min(...barsUsed),
+      toBar: Math.max(...barsUsed),
+      speed: p.speed,
+      score: sc,
+      bars,
+      recordingId: null,
+    };
+    let take: TakeInfo | null = null;
+    const takeData = p.take ? await p.take : null;
+    const startMs = p.range.startTick;
+    const durMs =
+      tempoMap !== null ? tickToMs(tempoMap, p.range.endTick) - tickToMs(tempoMap, startMs) : 0;
+    try {
+      const id = await addAttempt(rec);
+      rec.id = id;
+      if (takeData && takeData.blob.size > 0) {
+        const rid = await addRecording({
+          attemptId: id,
+          date: rec.date,
+          blob: takeData.blob,
+          mimeType: takeData.mimeType,
+          songStartMs: p.songStartMs,
+          speed: p.speed,
+        });
+        await setAttemptRecording(id, rid);
+        rec.recordingId = rid;
+        take = {
+          blob: takeData.blob,
+          mimeType: takeData.mimeType,
+          songStartMs: p.songStartMs,
+          speed: p.speed,
+          startTick: p.startTick,
+          endTick: p.range.endTick,
+          durationMs: durMs,
+        };
+      }
+    } catch (err) {
+      setError(`No se pudo guardar el intento: ${errText(err)}`);
+    }
+    showResult(rec, take);
+    void refreshHeat();
+
+    if (p.mode === 'speed' && trainer && p.completed && p.fullStart) {
+      const rep = trainer.report(sc);
+      trInfo.textContent = rep.message;
+      history.unshift(`${Math.round(p.speed * 100)} % → ${sc.total} (${rep.message})`);
+      renderHistory();
+      if (rep.finished) {
+        setFeedback(`🎉 ${rep.message} ¡Has llegado a la velocidad objetivo!`, 'good');
+        trainer = null;
+        stopAll(false);
+        return;
+      }
+      if (Math.abs(rep.newSpeed - speed) > 1e-6) setSpeed(rep.newSpeed);
+    }
+  }
+
+  // ---------------------------------------------------------------- speed trainer
+
+  function ensureTrainer(): boolean {
+    if (!loopActive()) {
+      setNotice('El entrenador de velocidad necesita un bucle: elige «Compases desde / hasta» y marca «Bucle».');
+      return false;
+    }
+    if (!trainer) {
+      const startPct = clamp(Number(trStart.value) || 60, 40, 90);
+      trainer = new SpeedTrainer({ startPct, targetPct: 100, stepPct: 5 });
+      history.length = 0;
+      renderHistory();
+      setSpeed(trainer.speed);
+      trInfo.textContent = `Empiezo al ${startPct} %. Objetivo: 100 %.`;
+    }
+    return true;
+  }
+
+  trStart.addEventListener('change', () => {
+    trainer = null;
+  });
+
+  function renderHistory(): void {
+    historyList.replaceChildren(...history.slice(0, 8).map((h) => el('li', { text: h })));
+  }
+
+  // ---------------------------------------------------------------- results
+
+  function showResult(rec: AttemptRecord, take: TakeInfo | null): void {
+    const sc = rec.score;
+    const timing =
+      sc.timingPct === null
+        ? '—'
+        : `${sc.timingPct} % (${sc.early} adelantadas, ${sc.late} atrasadas)`;
+    const stat = (label: string, value: string): HTMLElement =>
+      el('div', {}, [el('strong', { text: value }), el('span', { className: 'label', text: label })]);
+    resultBox.hidden = false;
+    resultBox.replaceChildren(
+      el('h3', { text: 'Resultado de la pasada' }),
+      el('div', { className: 'pr-total' }, [
+        el('span', { className: 'pr-total-num', text: String(sc.total) }),
+        el('span', { className: 'pr-total-grade', text: gradeLabel(sc.total) }),
+      ]),
+      el('div', { className: 'stat-grid' }, [
+        stat('Notas', `${sc.notesPct} %`),
+        stat('Ritmo', timing),
+        stat('Limpieza', `${sc.cleanPct} %`),
+        stat('Fallos', `${sc.misses} de ${sc.hits + sc.misses}`),
+      ]),
+    );
+    if (sc.meanOffsetMs !== null) {
+      resultBox.append(
+        el('p', {
+          className: 'muted small',
+          text: `Desvío medio: ${signedMs(sc.meanOffsetMs)} (${sc.meanOffsetMs < 0 ? 'tiendes a adelantarte' : 'tiendes a atrasarte'}).`,
+        }),
+      );
+    }
+    history.unshift(
+      `${new Date(rec.date).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })} · ${MODE_LABELS[(rec.mode === 'warmup' ? 'play' : rec.mode) as Mode] ?? rec.mode} · ${Math.round(rec.speed * 100)} % · ${sc.total} (${gradeLabel(sc.total)})`,
+    );
+    renderHistory();
+    setFeedback(`${gradeLabel(sc.total)}: ${sc.total} puntos`, sc.total >= 75 ? 'good' : '');
+    if (take) {
+      const hasStems = audioMode() && stem !== null;
+      resultBox.append(
+        el('div', { className: 'pr-row' }, [
+          button('Escuchar mi toma', () => void reviewTake('take', take)),
+          button('Original', () => void reviewTake('original', take)),
+          button('Juntas', () => void reviewTake('together', take)),
+          button('Parar', () => stopReview()),
+        ]),
+        el('p', {
+          className: 'muted small',
+          text: hasStems
+            ? '«Original» suena con la guitarra original sola; «Juntas» mezcla tu toma con la pista sin guitarra.'
+            : '«Original» reproduce el fragmento con el sintetizador; «Juntas» lo mezcla con tu toma.',
+        }),
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------- take review (Fase 4)
+
+  function stopReview(): void {
+    if (!review) return;
+    const r = review;
+    review = null;
+    r.stop();
+    suppressPasses = false;
+  }
+
+  async function reviewTake(kind: 'take' | 'original' | 'together', take: TakeInfo): Promise<void> {
+    stopReview();
+    stopAll(false);
+    suppressPasses = true;
+    const cleanups: (() => void)[] = [];
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stopper = {
+      stop: () => {
+        if (timer !== null) clearTimeout(timer);
+        for (const c of cleanups.splice(0)) {
+          try {
+            c();
+          } catch {
+            // ignore
+          }
+        }
+      },
+    };
+    review = stopper;
+    const lenMs = Math.max(1000, take.durationMs / take.speed);
+    const stopLater = (): void => {
+      timer = setTimeout(() => {
+        if (review === stopper) stopReview();
+      }, lenMs + 400);
+    };
+
+    try {
+      let takeBuf: AudioBuffer | null = null;
+      if (kind === 'take') {
+        const pb = playBlob(take.blob);
+        cleanups.push(() => pb.stop());
+        void pb.done.then(() => {
+          if (review === stopper) stopReview();
+        }).catch(() => {
+          setError('No se pudo reproducir la grabación.');
+          if (review === stopper) stopReview();
+        });
+        return;
+      }
+
+      if (audioMode() && stem) {
+        const s = stem;
+        const kinds = (decoded ?? []).filter((d) => d.kind !== 'mix').map((d) => d.kind);
+        const saved: Partial<Record<StemSourceKind, number>> = {};
+        for (const k of kinds) saved[k] = s.getVolume(k);
+        const hasGuitar = kinds.includes('guitar');
+        if (kind === 'original' && hasGuitar) {
+          for (const k of kinds) s.setVolume(k, k === 'guitar' ? 1 : 0);
+        } else if (kind === 'together') {
+          if (hasGuitar) s.setVolume('guitar', 0);
+        }
+        cleanups.push(() => {
+          s.pause();
+          for (const k of kinds) s.setVolume(k, saved[k] ?? 1);
+          s.playbackRate = speed;
+          s.setLoop(null);
+        });
+        if (kind === 'together') takeBuf = await s.context.decodeAudioData(await take.blob.arrayBuffer());
+        s.setLoop(null);
+        s.playbackRate = take.speed;
+        s.seekTo(take.songStartMs);
+        await sleep(350);
+        if (review !== stopper) return;
+        void s.context.resume();
+        s.play();
+        if (takeBuf) {
+          const src = s.context.createBufferSource();
+          src.buffer = takeBuf;
+          src.connect(s.context.destination);
+          src.start(s.context.currentTime + 0.02);
+          cleanups.push(() => {
+            try {
+              src.stop();
+            } catch {
+              // already stopped
+            }
+          });
+        }
+        stopLater();
+        return;
+      }
+
+      if (api) {
+        const a = api;
+        const wasMuted = muteSynth.input.checked;
+        cleanups.push(() => {
+          try {
+            a.pause();
+            a.playbackSpeed = speed;
+            applyLoop();
+          } catch {
+            // ignore
+          }
+          muteSynth.input.checked = wasMuted;
+          applyMuteSynth();
+        });
+        if (kind === 'together') {
+          muteSynth.input.checked = true;
+          applyMuteSynth();
+          const pb = playBlob(take.blob);
+          cleanups.push(() => pb.stop());
+        }
+        settingRange = true;
+        a.playbackRange = { startTick: take.startTick, endTick: take.endTick };
+        a.isLooping = false;
+        a.playbackSpeed = take.speed;
+        a.tickPosition = take.startTick;
+        a.play();
+        setTimeout(() => {
+          settingRange = false;
+        }, 0);
+        stopLater();
+      }
+    } catch (err) {
+      setError(`No se pudo reproducir: ${errText(err)}`);
+      stopReview();
+    }
+  }
+
+  // ---------------------------------------------------------------- wait mode
+
+  function describeEvent(ev: ExpectedEvent): string {
+    const names = ev.pitchClasses.map((pc) => NOTE_NAMES_ES[pc]);
+    const pos = ev.positions.map((p) => `cuerda ${p.string}, traste ${p.fret}`).join(' · ');
+    return ev.kind === 'chord' ? `Acorde ${names.join(' ')} (${pos})` : `${names[0]} (${pos})`;
+  }
+
+  async function startWait(): Promise<void> {
+    if (!api || !score) return;
+    if (events.length === 0) {
+      setNotice('Esta pista no tiene notas que verificar.');
+      return;
+    }
+    const micOk = await ensureListening();
+    if (!micOk || !active) {
+      setFeedback('Este modo necesita el micrófono.', 'bad');
+      return;
+    }
+    const r = currentRange();
+    const startTick = lastTick > r.startTick && lastTick < r.endTick ? lastTick - 30 : r.startTick - 1;
+    const inRange = events.filter((e) => e.tick >= startTick && e.tick < r.endTick);
+    if (inRange.length === 0) {
+      setNotice('No hay notas en ese tramo.');
+      return;
+    }
+    overlay.clearMarks();
+    const s = getSettings();
+    const fromIdx = inRange[0].index;
+    const toIdx = inRange[inRange.length - 1].index;
+    const matcher = new LiveMatcher(events, {
+      mode: 'wait',
+      a4: s.a4,
+      toleranceCents: s.toleranceCents,
+      expectedPerfMs: () => 0,
+      fromIndex: fromIdx,
+      toIndex: toIdx,
+    });
+    const run: WaitRun = {
+      matcher,
+      results: [],
+      timer: setInterval(() => matcher.tick(performance.now()), 50),
+      fromIdx,
+      toIdx,
+      range: r,
+      finished: false,
+    };
+    waitRun = run;
+    listener.register(matcher, performance.now());
+    matcher.results.on((res) => {
+      if (waitRun !== run) return;
+      run.results.push(res);
+      const beat = beatId2Beat(res.eventIndex);
+      if (beat) overlay.mark(beat, 'good', 'Bien');
+      setTimeout(() => advanceWait(run), 0);
+    });
+    matcher.wrong.on((w) => {
+      if (waitRun !== run) return;
+      setFeedback(`Sonó: ${w.detected}. Inténtalo otra vez.`, 'bad');
+      wrap.classList.add('pr-flash');
+      setTimeout(() => wrap.classList.remove('pr-flash'), 450);
+    });
+    updatePlayButton();
+    showWaitCurrent(run);
+  }
+
+  function showWaitCurrent(run: WaitRun): void {
+    const idx = run.matcher.current();
+    if (idx > run.toIdx) {
+      finishWait(run);
+      return;
+    }
+    const ev = events[idx];
+    if (!ev) return;
+    const beat = beatById.get(ev.beatId);
+    overlay.showCurrent(beat ?? null);
+    try {
+      if (api && !playingNow()) api.tickPosition = ev.tick;
+    } catch {
+      // ignore
+    }
+    setFeedback(`Toca: ${describeEvent(ev)}`);
+    run.matcher.startWaitingAt(performance.now() + SETTLE_MS);
+  }
+
+  function advanceWait(run: WaitRun): void {
+    if (waitRun !== run || run.finished) return;
+    showWaitCurrent(run);
+  }
+
+  function onBeatClick(beat: alphaTab.model.Beat): void {
+    const run = waitRun;
+    if (!run || run.finished) return;
+    const ev = events.find((e) => e.beatId === beat.id);
+    if (!ev || ev.index < run.fromIdx || ev.index > run.toIdx) return;
+    overlay.clearMarks();
+    run.results = [];
+    run.fromIdx = ev.index;
+    run.matcher.reset(ev.index, run.toIdx);
+    showWaitCurrent(run);
+  }
+
+  function finishWait(run: WaitRun): void {
+    if (run.finished) return;
+    run.finished = true;
+    void saveWaitAttempt(run);
+    cleanupWait(run);
+    overlay.showCurrent(null);
+  }
+
+  function cleanupWait(run: WaitRun): void {
+    clearInterval(run.timer);
+    listener.unregister(run.matcher);
+    if (waitRun === run) waitRun = null;
+    updatePlayButton();
+  }
+
+  function stopWait(save: boolean): void {
+    const run = waitRun;
+    if (!run) return;
+    if (save && !run.finished && run.results.length >= MIN_SAVED_RESULTS) {
+      run.finished = true;
+      void saveWaitAttempt(run);
+    }
+    run.finished = true;
+    cleanupWait(run);
+    overlay.showCurrent(null);
+  }
+
+  async function saveWaitAttempt(run: WaitRun): Promise<void> {
+    if (run.results.length === 0) return;
+    const sc = computeScore(run.results, 'wait');
+    const bars = barStats(run.results);
+    const used = bars.map((b) => b.bar);
+    const rec: AttemptRecord = {
+      songId: song?.id ?? null,
+      date: Date.now(),
+      mode: 'wait',
+      fromBar: Math.min(...used),
+      toBar: Math.max(...used),
+      speed: 1,
+      score: sc,
+      bars,
+      recordingId: null,
+    };
+    try {
+      rec.id = await addAttempt(rec);
+    } catch (err) {
+      setError(`No se pudo guardar el intento: ${errText(err)}`);
+    }
+    showResult(rec, null);
+    void refreshHeat();
+  }
+
+  // ---------------------------------------------------------------- heat map & weak spots
+
+  async function refreshHeat(): Promise<void> {
+    if (!song || song.id === undefined || !hasTab) {
+      weakPanel.hidden = true;
+      return;
+    }
+    const id = song.id;
+    const token = loadToken;
+    try {
+      attemptsCache = await listAttempts(id);
+    } catch {
+      attemptsCache = [];
+    }
+    if (token !== loadToken) return;
+    const heat: Map<number, BarHeat> = barHeat(attemptsCache);
+    overlay.setHeat(heatOn ? heat : null, heatOn ? (bar) => setLoopBars(bar, bar) : null);
+    weakPanel.hidden = false;
+    weakBody.replaceChildren();
+    const sections = worstSections(heat);
+    if (sections.length === 0) {
+      weakBody.append(
+        el('p', {
+          className: 'muted',
+          text: attemptsCache.length === 0 ? 'Todavía no hay intentos guardados. Toca y aquí aparecerán tus compases más difíciles.' : '¡Sin puntos débiles claros por ahora!',
+        }),
+      );
+      return;
+    }
+    for (const sec of sections) {
+      const label =
+        sec.fromBar === sec.toBar
+          ? `Practicar compás ${sec.fromBar + 1}`
+          : `Practicar compases ${sec.fromBar + 1}–${sec.toBar + 1}`;
+      weakBody.append(
+        el('div', { className: 'pr-row' }, [
+          button(label, () => practiceSection(sec.fromBar, sec.toBar)),
+          el('span', { className: 'muted small', text: `${Math.round(sec.rate * 100)} % de fallos` }),
+        ]),
+      );
+    }
+  }
+
+  function practiceSection(from: number, to: number): void {
+    stopAll(false);
+    mode = 'speed';
+    modeSelect.value = 'speed';
+    trainer = null;
+    updateModeUi();
+    setLoopBars(from, to);
+    updatePlayButton();
+    wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  heatCheck.input.addEventListener('change', () => {
+    heatOn = heatCheck.input.checked;
+    void refreshHeat();
+  });
+
+  // ---------------------------------------------------------------- keyboard & resize
+
+  function onKey(e: KeyboardEvent): void {
+    if (!active || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target as HTMLElement | null;
+    const tag = t?.tagName ?? '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || t?.isContentEditable) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      void onPlayClick();
+    } else if ((e.key === 't' || e.key === 'T') && syncPanel.open && !syncPanel.hidden) {
+      e.preventDefault();
+      tapOffset();
+    }
+  }
+  document.addEventListener('keydown', onKey);
+
+  let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+  window.addEventListener('resize', () => {
+    if (resizeTimer !== null) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => overlay.refresh(), 250);
+  });
+
+  // ---------------------------------------------------------------- view handle
+
+  return {
+    onShow(params: NavParams): void {
+      active = true;
+      if (params.alphaTex) {
+        void loadExercise(params);
+        return;
+      }
+      if (params.songId !== undefined) {
+        if (song?.id === params.songId && content && !content.isExercise) {
+          // Same song: keep the session, only apply the requested range / mode.
+          if (params.fromBar !== undefined && params.toBar !== undefined && score) {
+            setLoopBars(
+              clamp(Math.min(params.fromBar, params.toBar), 0, score.masterBars.length - 1),
+              clamp(Math.max(params.fromBar, params.toBar), 0, score.masterBars.length - 1),
+            );
+          }
+          if (params.mode === 'wait' || params.mode === 'speed' || params.mode === 'play') {
+            mode = params.mode;
+            modeSelect.value = mode;
+            trainer = null;
+            updateModeUi();
+          }
+          void refreshHeat();
+          return;
+        }
+        void loadSongById(params.songId, params);
+        return;
+      }
+      if (!content) showEmpty();
+    },
+    onHide(): void {
+      active = false;
+      countInCancel?.();
+      stopReview();
+      if (waitRun) stopWait(true);
+      if (pass) endPass('pause');
+      try {
+        if (hasTab) api?.pause();
+        else stem?.pause();
+      } catch {
+        // ignore
+      }
+      listener.stop();
+      flushPersist();
+      updatePlayButton();
+    },
+  };
+}
