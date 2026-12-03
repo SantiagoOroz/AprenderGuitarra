@@ -9,7 +9,7 @@ import { db, requestPersistentStorage } from '../db';
 import { chromaFromSamples } from '../dsp/chroma';
 import { clopperPearsonUpper, trialsStillNeeded } from '../dsp/stats';
 import { makeZip } from '../export/zipStore';
-import type { ChordName } from '../music/chords';
+import { CHORD_VOICINGS, type ChordName } from '../music/chords';
 import { midiToName } from '../music/notes';
 import { isRealStrum } from '../music/strum';
 import { verifyChord, verifyNote } from '../music/verify';
@@ -27,15 +27,35 @@ const POST_S = 2.0;
 const WINDOW_START_S = 0.15;
 const WINDOW_END_S = 0.4;
 const NOTE_WINDOW_S = 1.0;
+const NEXT_DELAY_MS = 3500;
+const AMBIGUOUS_WAIT_MS = 9000;
 const TIMEOUT_S = 15;
 const PRIMER_GAP_S = 0.5;
 
-const SPANISH: Record<string, string> = {
-  E: 'Mi mayor', Em: 'Mi menor', A: 'La mayor', Am: 'La menor',
-  D: 'Re mayor', Dm: 'Re menor', C: 'Do mayor', G: 'Sol mayor',
-};
-const chordEs = (c: string): string => `${c} (${SPANISH[c] ?? c})`;
-const STRING_ES = ['', '1ª, la más fina', '2ª', '3ª', '4ª', '5ª', '6ª, la más gruesa'];
+const SOLFEO: Record<string, string> = { E: 'Mi', A: 'La', D: 'Re', C: 'Do', G: 'Sol' };
+/** "E" -> "E" with how it is said ("Mi") and "m" -> "menor" explained only once on screen. */
+function chordEs(c: string): string {
+  const root = c.replace('m', '');
+  return `${c}  (se lee «${SOLFEO[root] ?? root}${c.endsWith('m') ? ' menor' : ''}»)`;
+}
+/** Plain-words fingering: which strings to press where, which ring open, which to leave out. */
+function fingering(c: ChordName): string {
+  const frets = CHORD_VOICINGS[c];
+  const strings = [6, 5, 4, 3, 2, 1];
+  const press: string[] = [];
+  const open: number[] = [];
+  const skip: number[] = [];
+  frets.forEach((f, i) => {
+    if (f === null) skip.push(strings[i]);
+    else if (f === 0) open.push(strings[i]);
+    else press.push(`cuerda ${strings[i]} traste ${f}`);
+  });
+  const parts = [`Dedos: ${press.join(', ')}`];
+  if (open.length) parts.push(`al aire: ${open.join(', ')}`);
+  parts.push(skip.length ? `NO toques la ${skip.join(' ni la ')}` : 'las 6 cuerdas suenan');
+  return parts.join(' · ');
+}
+const STRING_ES = ['', '1, la más fina', '2', '3', '4', '5', '6, la más gruesa'];
 
 const VERDICT_TEXT: Record<Verdict, string> = {
   correct: 'Todo bien: la app y el audio coinciden',
@@ -94,6 +114,8 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
   let appVerdict: { ok: boolean; top1: string | null; scores: { chord: string; score: number }[]; detectedMidi: number | null; cents: number | null } | null = null;
   let lastId: number | null = null;
   let timeoutTimer: number | undefined;
+  let countdownTimer: number | undefined;
+  let advanceTimer: number | undefined;
 
   const modeSelect = el(
     'select',
@@ -104,6 +126,14 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     mode = modeSelect.value as Mode;
     void renderTable();
   });
+  const voiceCheck = el('input', { attrs: { type: 'checkbox', id: 'vf-voice' } });
+  const countdownSelect = el(
+    'select',
+    { attrs: { 'aria-label': 'Segundos para poner los dedos' } },
+    [5, 10, 20].map((n) => el('option', { text: `${n} s`, attrs: { value: String(n) } })),
+  );
+  countdownSelect.value = '10';
+  const voiceNote = el('p', { className: 'muted small' });
   const startBtn = el('button', { className: 'primary', text: 'Empezar protocolo', attrs: { type: 'button' } });
   const noReactBtn = el('button', { text: 'Toqué y la app no reaccionó', attrs: { type: 'button' } });
   const readyBtn = el('button', { className: 'primary big-button', text: '¡Listo, escuchar!', attrs: { type: 'button' } });
@@ -132,6 +162,11 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
       text: 'Guarda el audio de cada intento y lo analiza con otro método (una FFT larga por cuerda). Así se ve, en cada fallo, si se equivocó la app o tú. Congela la versión y los ajustes mientras lo haces.',
     }),
     el('div', { className: 'row' }, [el('label', {}, ['Modo: ', modeSelect]), startBtn]),
+    el('div', { className: 'row' }, [
+      el('label', {}, ['Tiempo para poner los dedos: ', countdownSelect]),
+      el('label', { className: 'check' }, [voiceCheck, ' Control por voz (di «listo», «saltar», «bien», «mal»)']),
+    ]),
+    voiceNote,
     progress,
     el('div', { className: 'target-card' }, [instruction, detail, diagrams]),
     el('div', { className: 'row' }, [readyBtn]),
@@ -139,7 +174,7 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     analysis,
     labelRow,
     el('div', { className: 'row' }, [noReactBtn, skipBtn, nextBtn]),
-    el('p', { className: 'muted small', text: 'Sin apuro: la app no escucha hasta que pulses «¡Listo, escuchar!». Los diagramas: columnas de la cuerda más gruesa (E) a la más fina (e); ● = dónde poner el dedo y en qué traste; o = al aire; x = no la toques.' }),
+    el('p', { className: 'muted small', text: 'Sin apuro: la app te da unos segundos para poner los dedos y luego escucha sola; el resultado se muestra y pasa al siguiente automáticamente. Los diagramas: columnas de la cuerda más gruesa (E) a la más fina (e); ● = dónde poner el dedo y en qué traste; o = al aire; x = no la toques.' }),
     el('h3', { text: 'Estado por categoría' }),
     table,
     el('div', { className: 'row' }, [exportBtn, clearBtn]),
@@ -188,17 +223,17 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
 
   // ------------------------------------------------------------------ trial flow
   function addDiagram(chord: ChordName, title: string): void {
-    diagrams.append(el('div', {}, [el('div', { className: 'muted small', text: title }), el('pre', { className: 'diagram', text: chordDiagram(chord) })]));
+    diagrams.append(el('div', {}, [el('div', { className: 'muted small', text: title }), el('pre', { className: 'diagram', text: chordDiagram(chord) }), el('div', { className: 'small', text: fingering(chord) })]));
   }
 
   function describeItem(it: PlanItem): void {
     const label = CATEGORY_LABEL[it.category];
     diagrams.replaceChildren();
     if (it.kind === 'note') {
-      instruction.textContent = `Nota ${midiToName(it.midi ?? 0, { spanish: true })} (${it.expected})`;
+      instruction.textContent = `Cuerda ${it.string}, ${it.fret === 0 ? 'al aire' : `traste ${it.fret}`}`;
       detail.textContent = it.fret === 0
-        ? `${label}. Toca la cuerda ${it.string} (${STRING_ES[it.string ?? 1]}) AL AIRE, sin apretar ningún traste. Una vez, y déjala sonar.`
-        : `${label}. Aprieta la cuerda ${it.string} (${STRING_ES[it.string ?? 1]}) en el traste ${it.fret} y púntea una vez; déjala sonar.`;
+        ? `${label}. Toca solo la cuerda ${it.string} (${STRING_ES[it.string ?? 1]}) AL AIRE, sin apretar ningún traste. Una vez, y déjala sonar. (Suena la nota ${it.expected}.)`
+        : `${label}. Aprieta la cuerda ${it.string} (${STRING_ES[it.string ?? 1]}) en el traste ${it.fret} y púntea una vez; déjala sonar. (Suena la nota ${it.expected}.)`;
     } else if (it.category === 'transicion') {
       instruction.textContent = `${chordEs(it.prev ?? '')} → ${chordEs(it.expected)}`;
       detail.textContent = `${label}. Primero rasguea ${it.prev} y déjalo sonar. Luego cambia a ${it.expected} y rasguea SIN apagar las cuerdas (lo ideal: en menos de 3 segundos; no pasa nada si tardas más).`;
@@ -232,17 +267,30 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     analysis.textContent = '';
     labelRow.hidden = true;
     status.className = 'feedback';
-    status.textContent = 'Pon los dedos con calma. Cuando estés listo, pulsa «¡Listo, escuchar!».';
     nextBtn.disabled = true;
     skipBtn.disabled = false;
     noReactBtn.disabled = true;
     readyBtn.disabled = false;
     phase = 'ready';
+    let left = Number(countdownSelect.value);
+    const tick = (): void => {
+      if (phase !== 'ready') return;
+      status.textContent = `Pon los dedos con calma. Empiezo a escuchar en ${left} s${voiceCheck.checked ? ' (di «listo» para empezar ya)' : ' (o pulsa «¡Listo, escuchar!»)'}.`;
+      if (left <= 0) {
+        arm();
+        return;
+      }
+      left--;
+      countdownTimer = window.setTimeout(tick, 1000);
+    };
+    clearTimeout(countdownTimer);
+    tick();
   }
 
   /** Starts listening for the current item (only after the player says they are ready). */
   function arm(): void {
     if (!item || phase !== 'ready') return;
+    clearTimeout(countdownTimer);
     readyBtn.disabled = true;
     noReactBtn.disabled = false;
     status.textContent = 'Preparando…';
@@ -375,6 +423,19 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     skipBtn.disabled = true;
     noReactBtn.disabled = true;
     readyBtn.disabled = true;
+    clearTimeout(advanceTimer);
+    // Hands-free: go on by itself (an ambiguous result waits longer for a spoken "bien" / "mal").
+    advanceTimer = window.setTimeout(() => {
+      if (phase === 'result') goNext();
+    }, r.verdict === 'ambiguous' ? AMBIGUOUS_WAIT_MS : NEXT_DELAY_MS);
+  }
+
+  function goNext(): void {
+    clearTimeout(advanceTimer);
+    clearTimeout(countdownTimer);
+    clearTimeout(timeoutTimer);
+    planIdx++;
+    startItem();
   }
 
   async function setLabel(label: SelfLabel): Promise<void> {
@@ -389,6 +450,10 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     });
     await db.diagTrials.put(r);
     showResult(r, r.noOnset);
+    clearTimeout(advanceTimer);
+    advanceTimer = window.setTimeout(() => {
+      if (phase === 'result') goNext();
+    }, 2000);
     await renderTable();
   }
 
@@ -456,9 +521,86 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     if (phase === 'idle' && plan.length > 0) startItem();
   });
 
+  // ------------------------------------------------------------------ voice (Chrome's free speech recognition)
+  interface Recognizer {
+    lang: string;
+    continuous: boolean;
+    interimResults: boolean;
+    onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }>> & { length: number } }) => void) | null;
+    onend: (() => void) | null;
+    onerror: ((e: { error: string }) => void) | null;
+    start(): void;
+    stop(): void;
+  }
+  const w = window as unknown as { SpeechRecognition?: new () => Recognizer; webkitSpeechRecognition?: new () => Recognizer };
+  const Speech = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+  let recognizer: Recognizer | null = null;
+  let lastCommandAt = 0;
+
+  function onCommand(text: string): void {
+    const t = text.toLowerCase();
+    if (Date.now() - lastCommandAt < 1500) return;
+    let done = true;
+    if (/\b(listo|lista|ya|empezar|dale)\b/.test(t) && phase === 'ready') arm();
+    else if (/\b(siguiente|saltar|salta|pasar|pasa)\b/.test(t) && (phase === 'ready' || phase === 'result' || phase === 'waiting')) goNext();
+    else if (/\b(bien|bueno)\b/.test(t) && phase === 'result') void setLabel('bien');
+    else if (/\b(mal|malo)\b/.test(t) && phase === 'result') void setLabel('mal');
+    else done = false;
+    if (done) lastCommandAt = Date.now();
+  }
+
+  function setVoice(on: boolean): void {
+    if (!on) {
+      const r = recognizer;
+      recognizer = null;
+      r?.stop();
+      voiceNote.textContent = '';
+      return;
+    }
+    if (!Speech) {
+      voiceCheck.checked = false;
+      voiceNote.textContent = 'Este navegador no tiene reconocimiento de voz (usa Chrome o Edge).';
+      return;
+    }
+    const r = new Speech();
+    r.lang = 'es-AR';
+    r.continuous = true;
+    r.interimResults = true;
+    r.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) onCommand(e.results[i][0].transcript);
+    };
+    r.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        voiceNote.textContent = 'El navegador no dejó usar la voz. Se seguirá con el temporizador.';
+        voiceCheck.checked = false;
+        recognizer = null;
+      }
+    };
+    r.onend = () => {
+      if (recognizer === r) {
+        try {
+          r.start();
+        } catch {
+          /* already started */
+        }
+      }
+    };
+    recognizer = r;
+    try {
+      r.start();
+      voiceNote.textContent = 'Escuchando comandos de voz (Chrome envía ese audio a Google para transcribirlo).';
+    } catch {
+      voiceNote.textContent = 'No se pudo iniciar la voz.';
+    }
+  }
+  voiceCheck.checked = Boolean(Speech);
+  voiceCheck.addEventListener('change', () => setVoice(voiceCheck.checked));
+  if (!Speech) voiceNote.textContent = 'Voz no disponible en este navegador: el protocolo avanza solo con el temporizador.';
+
   // ------------------------------------------------------------------ buttons
   startBtn.addEventListener('click', () => {
     void requestPersistentStorage();
+    if (voiceCheck.checked && !recognizer) setVoice(true);
     plan = buildPlan(mode);
     planIdx = 0;
     session = sessionId();
@@ -469,14 +611,8 @@ export function mountVerification(root: HTMLElement, app: AppContext): void {
     startItem();
   });
   readyBtn.addEventListener('click', () => arm());
-  nextBtn.addEventListener('click', () => {
-    planIdx++;
-    startItem();
-  });
-  skipBtn.addEventListener('click', () => {
-    planIdx++;
-    startItem();
-  });
+  nextBtn.addEventListener('click', goNext);
+  skipBtn.addEventListener('click', goNext);
   noReactBtn.addEventListener('click', () => void finish(true));
   goodBtn.addEventListener('click', () => void setLabel('bien'));
   badBtn.addEventListener('click', () => void setLabel('mal'));
