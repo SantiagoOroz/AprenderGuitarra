@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riffstep — propuesta de marca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800;900&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+:root {
+  --bg: #F2F0EB; --surface: #FFFFFF; --line: #111111;
+  --fg: #111111; --muted: #555049;
+  --red: #FF3B1F; --red-d: #C8260E; --blue: #2340FF;
+  --hero-bg: #111111; --hero-fg: #F2F0EB;
+  --font-display: Archivo, 'Helvetica Neue', Arial, sans-serif; --font-body: Archivo, 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --display-weight: 900; --display-tracking: -0.05em;
+}
+.card { border-radius: 0; border-width: 1.5px; }
+.hero { border-radius: 0; }
+.sw i { border-radius: 0; border-width: 1.5px; }
+.variant { border-radius: 0; border-width: 1.5px; }
+.device { border-radius: 0; border: 1.5px solid #111; box-shadow: 14px 14px 0 #111; }
+.device .chrome { background: #111; }
+.device .chrome i { background: #555; }
+.hero h1 { text-transform: uppercase; font-size: clamp(64px, 10vw, 150px); }
+.hero h1 span { color: var(--red); }
+
+.app { background: var(--bg); display: grid; grid-template-columns: 220px 1fr 1fr; grid-template-rows: auto 1fr auto; min-height: 760px; }
+.app > * { border-right: 1.5px solid #111; border-bottom: 1.5px solid #111; }
+.menu { grid-row: 1 / 4; padding: 22px; display: flex; flex-direction: column; gap: 2px; background: #111; color: #F2F0EB; }
+.menu .b { display: flex; align-items: center; gap: 10px; font: 900 18px var(--font-display); text-transform: uppercase; letter-spacing: -0.03em; margin-bottom: 28px; }
+.menu a { text-decoration: none; font: 600 13px var(--mono); padding: 10px 0; border-top: 1px solid #333; color: #BDB8AE; display: flex; justify-content: space-between; }
+.menu a.on { color: #fff; }
+.menu a.on::after { content: "●"; color: var(--red); }
+.head { grid-column: 2 / 4; padding: 22px 28px; display: flex; justify-content: space-between; align-items: flex-end; }
+.head .k { font: 600 12px var(--mono); text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+.head h3 { margin: 0; font: 900 34px/1 var(--font-display); text-transform: uppercase; letter-spacing: -0.04em; }
+.head .tag { font: 600 12px var(--mono); background: var(--red); color: #111; padding: 6px 10px; }
+
+.pct { padding: 28px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; }
+.pct .k { font: 600 12px var(--mono); text-transform: uppercase; color: var(--muted); margin: 0; }
+.pct .num { font: 900 230px/.8 var(--font-display); letter-spacing: -0.07em; margin: 18px 0 10px -8px; }
+.pct .num sup { font-size: 70px; vertical-align: top; letter-spacing: 0; color: var(--red); }
+.pct .goal { display: flex; justify-content: space-between; font: 600 13px var(--mono); }
+.meter { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; margin-top: 10px; }
+.meter i { height: 22px; background: #D8D4CC; }
+.meter i.f { background: #111; }
+.meter i.n { background: var(--red); }
+
+.steps { padding: 28px; display: flex; flex-direction: column; gap: 14px; }
+.steps .k { font: 600 12px var(--mono); text-transform: uppercase; color: var(--muted); margin: 0; }
+.legend { display: flex; gap: 18px; font: 600 12px var(--mono); }
+.legend span { display: flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; display: inline-block; }
+
+.tab { grid-column: 2 / 4; padding: 30px 28px 22px; background: #fff; font: 600 22px/1.5 var(--mono); position: relative; overflow: hidden; }
+.tab pre { margin: 0; font: inherit; white-space: pre; }
+.tab .cur { background: var(--red); color: #111; }
+.tab .done { color: #9A958C; }
+.tab .bracket { position: absolute; top: 14px; bottom: 14px; border: 2px solid var(--blue); border-bottom: 0; border-top-width: 6px; }
+.tab .bl { position: absolute; top: 8px; left: 28px; font: 600 11px var(--mono); color: var(--blue); }
+.ctrl { grid-column: 2 / 4; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ctrl > * { border-right: 1.5px solid #111; padding: 16px 20px; }
+.ctrl > *:last-child { border-right: 0; }
+.ctrl .k { font: 600 11px var(--mono); text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 4px; }
+.ctrl b { font: 900 26px var(--font-display); letter-spacing: -0.03em; }
+.ctrl button { background: var(--red); border: 0; font: 900 18px var(--font-display); text-transform: uppercase; letter-spacing: -0.02em; cursor: pointer; color: #111; }
+</style>
+</head>
+<body>
+<nav class="top"><a href="index.html">← Todas las propuestas</a><span>Propuesta 5 de 5</span></nav>
+<main class="wrap">
+
+<section class="hero">
+  <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Logo de Riffstep: una escalera de líneas de tablatura que sube">
+    <rect x="0" y="0" width="64" height="64" fill="#F2F0EB"/>
+    <g stroke="#111" stroke-width="1.2"><line x1="0" y1="14" x2="64" y2="14"/><line x1="0" y1="26" x2="64" y2="26"/><line x1="0" y1="38" x2="64" y2="38"/><line x1="0" y1="50" x2="64" y2="50"/></g>
+    <path d="M6 50 H22 V38 H36 V26 H50 V14" fill="none" stroke="#111" stroke-width="6" stroke-linejoin="miter"/>
+    <rect x="47" y="7" width="14" height="14" fill="#FF3B1F"/>
+  </svg>
+  <div>
+    <p class="kicker" style="color: #BDB8AE">Dirección 5 · Suiza, de entrenamiento</p>
+    <h1>riff<span>step</span></h1>
+    <p class="tagline">Más rápido, un paso cada vez.</p>
+    <p class="meaning"><b>Riff + step</b> (riff + paso). En inglés se entiende al instante y en español "riff" ya es palabra de guitarrista. El logo es una escalera sobre las líneas de la tablatura: el entrenador de velocidad sube un 5 % cada vez que te sale limpio, hasta llegar al tempo real. El cuadro rojo es la meta.</p>
+  </div>
+</section>
+
+<section class="sheet">
+  <div class="card span-8">
+    <p class="kicker">Paleta</p>
+    <div class="swatches">
+      <div class="sw"><i style="background:#111111"></i><b>Negro</b><span>#111111</span></div>
+      <div class="sw"><i style="background:#F2F0EB"></i><b>Papel</b><span>#F2F0EB</span></div>
+      <div class="sw"><i style="background:#FF3B1F"></i><b>Señal</b><span>#FF3B1F</span></div>
+      <div class="sw"><i style="background:#2340FF"></i><b>Bucle</b><span>#2340FF</span></div>
+      <div class="sw"><i style="background:#D8D4CC"></i><b>Hormigón</b><span>#D8D4CC</span></div>
+    </div>
+  </div>
+  <div class="card span-4">
+    <p class="kicker">Tipografía</p>
+    <div class="type-sample" style="text-transform: uppercase">Aa 85%</div>
+    <p class="type-notes">Archivo Black, títulos y números<br><span style="font-family: var(--mono)">IBM Plex Mono, tabs y datos</span></p>
+  </div>
+  <div class="card span-5">
+    <p class="kicker">Ícono de app</p>
+    <div class="icons">
+      <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="26" fill="#111"/><path d="M22 92 H46 V74 H66 V56 H86 V38" fill="none" stroke="#F2F0EB" stroke-width="10"/><rect x="78" y="22" width="22" height="22" fill="#FF3B1F"/></svg>
+      <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#FF3B1F"/><path d="M12 48 H26 V36 H38 V24 H52" fill="none" stroke="#111" stroke-width="6"/></svg>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#111"/><path d="M6 25 H14 V17 H22 V9" fill="none" stroke="#F2F0EB" stroke-width="3.5"/><rect x="20" y="5" width="7" height="7" fill="#FF3B1F"/></svg>
+    </div>
+  </div>
+  <div class="card span-7">
+    <p class="kicker">Versiones del logo</p>
+    <div class="variants" style="text-transform: uppercase">
+      <div class="variant" style="background:#111; color:#F2F0EB">riff<span style="color:#FF3B1F">step</span></div>
+      <div class="variant" style="background:#F2F0EB; color:#111">riff<span style="color:#C8260E">step</span></div>
+      <div class="variant" style="background:#FF3B1F; color:#111">riffstep</div>
+    </div>
+  </div>
+</section>
+
+<div class="screen-head">
+  <div><p class="kicker">Pantalla de aprendizaje</p><h2>Entrenador de velocidad</h2></div>
+  <p>Repites un fragmento en bucle. Cada pasada limpia sube la velocidad un 5 %; si fallas, se queda donde está. La escalera muestra todas tus pasadas de hoy y el fragmento se lee en tablatura, con la nota actual en rojo.</p>
+</div>
+
+<div class="device">
+  <div class="chrome"><i></i><i></i><i></i></div>
+  <div class="app">
+    <nav class="menu" aria-label="Secciones">
+      <span class="b"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 H12 V18 H20 V10" fill="none" stroke="#F2F0EB" stroke-width="3.5"/><rect x="18" y="4" width="9" height="9" fill="#FF3B1F"/></svg>Riffstep</span>
+      <a href="#">01 Biblioteca</a><a href="#" class="on">02 Práctica</a><a href="#">03 Calentamiento</a><a href="#">04 Entrenadores</a><a href="#">05 Progreso</a><a href="#">06 Micrófono</a>
+    </nav>
+
+    <header class="head">
+      <div><p class="k">Intro en Mi menor · compases 5–8</p><h3>Entrenador de velocidad</h3></div>
+      <span class="tag">PASADA 9 · LIMPIA</span>
+    </header>
+
+    <section class="pct">
+      <p class="k">Velocidad actual</p>
+      <div class="num">85<sup>%</sup></div>
+      <div>
+        <div class="goal"><span>60 BPM</span><span>→ 102 de 120 BPM</span><span>META 100 %</span></div>
+        <div class="meter" aria-hidden="true"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="n"></i><i></i><i></i></div>
+      </div>
+    </section>
+
+    <section class="steps">
+      <p class="k">Pasadas de hoy</p>
+      <svg viewBox="0 0 420 250" width="100%" role="img" aria-label="Escalera de pasadas: la velocidad sube del 50 al 85 por ciento, con dos fallos">
+        <g stroke="#D8D4CC" stroke-width="1"><line x1="30" y1="30" x2="420" y2="30"/><line x1="30" y1="90" x2="420" y2="90"/><line x1="30" y1="150" x2="420" y2="150"/><line x1="30" y1="210" x2="420" y2="210"/></g>
+        <g font-family="IBM Plex Mono" font-size="11" fill="#555049"><text x="0" y="34">90</text><text x="0" y="94">75</text><text x="0" y="154">60</text><text x="0" y="214">45</text></g>
+        <g>
+          <rect x="40" y="190" width="30" height="60" fill="#111"/>
+          <rect x="78" y="170" width="30" height="80" fill="#111"/>
+          <rect x="116" y="150" width="30" height="100" fill="#111"/>
+          <rect x="154" y="150" width="30" height="100" fill="#FF3B1F"/>
+          <rect x="192" y="130" width="30" height="120" fill="#111"/>
+          <rect x="230" y="110" width="30" height="140" fill="#111"/>
+          <rect x="268" y="110" width="30" height="140" fill="#FF3B1F"/>
+          <rect x="306" y="90" width="30" height="160" fill="#111"/>
+          <rect x="344" y="70" width="30" height="180" fill="#111" stroke="#FF3B1F" stroke-width="4"/>
+          <rect x="382" y="50" width="30" height="200" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="4 4"/>
+        </g>
+      </svg>
+      <div class="legend"><span><i style="background:#111"></i>Limpia, +5 %</span><span><i style="background:#FF3B1F"></i>Con fallos</span><span><i style="border:1.5px dashed #111"></i>Siguiente</span></div>
+    </section>
+
+    <section class="tab" aria-label="Tablatura del fragmento">
+      <span class="bl">BUCLE · COMPASES 5–8</span>
+      <div style="position: relative; display: inline-block; padding-top: 12px">
+<div class="bracket" style="left: 5.4%; right: 0; top: 0; bottom: -6px"></div>
+<pre>e |<span class="done">-----0-----</span>|-------<span class="cur">0</span>-----|-----0-----|-----3-----|
+B |<span class="done">---0---0---</span>|-----1---1-|---0---0---|---3---3---|
+G |<span class="done">-0-------0-</span>|---0-------|-0-------0-|-0-------0-|
+D |<span class="done">-----------</span>|-2---------|-----------|-----------|
+A |<span class="done">-----------</span>|-----------|-----------|-2---------|
+E |<span class="done">0----------</span>|-----------|3----------|3----------|</pre>
+</div>
+    </section>
+
+    <div class="ctrl">
+      <div><span class="k">Precisión</span><b>96 %</b></div>
+      <div><span class="k">Desfase medio</span><b>+9 ms</b></div>
+      <div><span class="k">Pasadas limpias</span><b>7 / 9</b></div>
+      <button>Pausar</button>
+    </div>
+  </div>
+</div>
+</main>
+<footer class="wrap">Riffstep · propuesta de marca para AprenderGuitarra</footer>
+</body>
+</html>

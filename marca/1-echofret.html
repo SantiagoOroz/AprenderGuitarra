@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echofret — propuesta de marca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+:root {
+  --bg: #07090D; --surface: #10141B; --line: #1E2530;
+  --fg: #E8EEF5; --muted: #8A96A8;
+  --mint: #5CF2C5; --violet: #8B7BFF; --coral: #FF6B6B; --amber: #FFC857;
+  --hero-bg: #10141B; --hero-fg: #E8EEF5;
+  --font-display: 'Space Grotesk', sans-serif; --font-body: Inter, system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+.hero .rings { position: absolute; right: -180px; top: 50%; transform: translateY(-50%); width: 720px; height: 720px; pointer-events: none; }
+.hero h1 span { color: var(--mint); }
+
+/* App */
+.app { background: #0A0D12; display: grid; grid-template-columns: 76px 1fr 320px; min-height: 720px; font-size: 14px; }
+.rail { border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 0; }
+.rail .logo { margin-bottom: 18px; }
+.rail a { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; color: var(--muted); }
+.rail a.on { background: rgba(92,242,197,.12); color: var(--mint); }
+.rail svg { width: 22px; height: 22px; }
+
+.main { display: flex; flex-direction: column; min-width: 0; }
+.bar { display: flex; align-items: center; justify-content: space-between; padding: 18px 28px; border-bottom: 1px solid var(--line); gap: 16px; }
+.song b { font-family: var(--font-display); font-size: 20px; display: block; letter-spacing: -0.01em; }
+.song span { color: var(--muted); font-size: 13px; }
+.modes { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.modes button { background: none; border: 0; color: var(--muted); font: 500 13px var(--font-body); padding: 8px 14px; border-radius: 9px; cursor: pointer; }
+.modes button.on { background: var(--fg); color: #07090D; }
+
+.stage { position: relative; flex: 1; padding: 34px 28px 18px; }
+.measures { display: flex; justify-content: space-between; font: 500 11px var(--mono); color: var(--muted); padding: 0 0 10px; position: relative; }
+.highway { position: relative; height: 252px; border-radius: 18px; background: linear-gradient(90deg, rgba(92,242,197,.05), transparent 38%, transparent); border: 1px solid var(--line); overflow: hidden; }
+.string { position: absolute; left: 0; right: 0; height: 1px; background: #2A3340; }
+.string em { position: absolute; left: 10px; top: -8px; font: 500 11px var(--mono); color: var(--muted); font-style: normal; }
+.bline { position: absolute; top: 0; bottom: 0; width: 1px; background: #1B222C; }
+.now { position: absolute; top: -6px; bottom: -6px; left: 38%; width: 2px; background: var(--mint); box-shadow: 0 0 24px 4px rgba(92,242,197,.45); }
+.now::before { content: ""; position: absolute; top: 0; left: -7px; border: 8px solid transparent; border-top-color: var(--mint); }
+.n { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; display: grid; place-items: center; font: 700 14px var(--mono); background: #18202B; border: 1.5px solid #3A4656; color: var(--fg); }
+.n.next { border-color: var(--violet); color: #fff; background: #1D1B3A; }
+.n.hit { background: rgba(92,242,197,.14); border-color: var(--mint); color: var(--mint); }
+.n.miss { background: rgba(255,107,107,.12); border-color: var(--coral); color: var(--coral); }
+.n.late { background: rgba(255,200,87,.12); border-color: var(--amber); color: var(--amber); }
+.n.live { width: 46px; height: 46px; margin: -23px 0 0 -23px; background: var(--mint); color: #07090D; border: 0; box-shadow: 0 0 0 8px rgba(92,242,197,.15), 0 0 0 18px rgba(92,242,197,.06); font-size: 17px; }
+.chordtag { position: absolute; top: 10px; font: 700 12px var(--font-display); padding: 4px 10px; border-radius: 999px; background: #161C25; border: 1px solid var(--line); color: var(--fg); transform: translateX(-50%); }
+
+.live-row { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 14px; padding: 18px 28px 26px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+.panel h4 { margin: 0 0 10px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.wave { display: flex; align-items: center; gap: 3px; height: 54px; }
+.wave i { flex: 1; background: var(--mint); border-radius: 2px; opacity: .85; }
+.heard { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; }
+.heard b { font: 700 28px var(--font-display); }
+.heard span { color: var(--mint); font-weight: 600; font-size: 13px; }
+.timing { position: relative; height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--amber) 0 20%, #263040 20% 40%, var(--mint) 40% 60%, #263040 60% 80%, var(--amber) 80%); margin: 18px 0 8px; }
+.timing i { position: absolute; top: -6px; left: 54%; width: 4px; height: 22px; border-radius: 2px; background: #fff; }
+.timing-l { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+.big { font: 700 40px var(--font-display); letter-spacing: -0.02em; line-height: 1; }
+.big small { font-size: 15px; color: var(--muted); font-weight: 500; }
+.streak { display: flex; gap: 4px; margin-top: 12px; }
+.streak i { flex: 1; height: 6px; border-radius: 3px; background: var(--mint); }
+.streak i.o { background: #263040; }
+
+.side { border-left: 1px solid var(--line); padding: 22px; display: flex; flex-direction: column; gap: 14px; }
+.metro { display: grid; place-items: center; padding: 18px 0 8px; }
+.metro svg { width: 180px; height: 180px; }
+.beats { display: flex; justify-content: center; gap: 10px; margin-top: 6px; }
+.beats i { width: 12px; height: 12px; border-radius: 50%; background: #263040; }
+.beats i.on { background: var(--mint); box-shadow: 0 0 12px var(--mint); }
+.row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.row span { color: var(--muted); }
+.row b { font-family: var(--mono); font-weight: 500; }
+.slider { height: 6px; border-radius: 3px; background: #263040; position: relative; margin: 2px 0 6px; }
+.slider i { position: absolute; left: 0; top: 0; bottom: 0; width: 55%; border-radius: 3px; background: var(--violet); }
+.slider i::after { content: ""; position: absolute; right: -8px; top: -5px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.tip { background: rgba(139,123,255,.12); border: 1px solid rgba(139,123,255,.35); color: #D6D0FF; border-radius: 14px; padding: 14px; font-size: 13px; }
+
+.transport { grid-column: 1 / -1; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 18px; padding: 14px 28px; }
+.play { width: 52px; height: 52px; border-radius: 50%; background: var(--mint); border: 0; display: grid; place-items: center; cursor: pointer; }
+.tl { flex: 1; position: relative; height: 34px; }
+.tl .track { position: absolute; left: 0; right: 0; top: 14px; height: 6px; border-radius: 3px; background: #1A212B; }
+.tl .done { position: absolute; left: 0; top: 14px; height: 6px; width: 31%; border-radius: 3px; background: var(--fg); }
+.tl .loop { position: absolute; top: 6px; height: 22px; left: 26%; width: 14%; border-radius: 6px; border: 1.5px solid var(--violet); background: rgba(139,123,255,.12); }
+.tl .err { position: absolute; top: 24px; width: 4px; height: 8px; border-radius: 2px; background: var(--coral); }
+.tl-time { font: 500 12px var(--mono); color: var(--muted); }
+</style>
+</head>
+<body>
+<nav class="top"><a href="index.html">← Todas las propuestas</a><span>Propuesta 1 de 5</span></nav>
+<main class="wrap">
+
+<section class="hero">
+  <svg class="rings" viewBox="0 0 720 720" aria-hidden="true">
+    <circle cx="360" cy="360" r="120" fill="none" stroke="#5CF2C5" stroke-opacity=".12"/>
+    <circle cx="360" cy="360" r="200" fill="none" stroke="#5CF2C5" stroke-opacity=".08"/>
+    <circle cx="360" cy="360" r="280" fill="none" stroke="#8B7BFF" stroke-opacity=".08"/>
+    <circle cx="360" cy="360" r="355" fill="none" stroke="#8B7BFF" stroke-opacity=".05"/>
+  </svg>
+  <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Logo de Echofret: un dedo sobre el traste que emite ondas">
+    <line x1="4" y1="22" x2="60" y2="22" stroke="#3A4656" stroke-width="1.4"/>
+    <line x1="4" y1="32" x2="60" y2="32" stroke="#3A4656" stroke-width="1.4"/>
+    <line x1="4" y1="42" x2="60" y2="42" stroke="#3A4656" stroke-width="1.4"/>
+    <line x1="15" y1="14" x2="15" y2="50" stroke="#E8EEF5" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M35.96 23.64 A13 13 0 0 1 35.96 40.36" fill="none" stroke="#5CF2C5" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M41.32 19.14 A20 20 0 0 1 41.32 44.86" fill="none" stroke="#5CF2C5" stroke-width="2.6" stroke-linecap="round" stroke-opacity=".6"/>
+    <path d="M46.68 14.64 A27 27 0 0 1 46.68 49.36" fill="none" stroke="#8B7BFF" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="26" cy="32" r="6.5" fill="#5CF2C5"/>
+  </svg>
+  <div style="position: relative">
+    <p class="kicker" style="color: #8A96A8">Dirección 1 · Escenario nocturno</p>
+    <h1>echo<span>fret</span></h1>
+    <p class="tagline">Tocas. Te escucha. Te responde.</p>
+    <p class="meaning"><b>Echo + fret</b> (eco + traste). Se entiende en inglés sin traducir y en español suena bien. El logo es un dedo sobre el traste que suelta ondas: la app oye lo que tocas y te devuelve el eco de cómo salió.</p>
+  </div>
+</section>
+
+<section class="sheet">
+  <div class="card span-8">
+    <p class="kicker">Paleta</p>
+    <div class="swatches">
+      <div class="sw"><i style="background:#07090D"></i><b>Noche</b><span>#07090D</span></div>
+      <div class="sw"><i style="background:#10141B"></i><b>Escenario</b><span>#10141B</span></div>
+      <div class="sw"><i style="background:#5CF2C5"></i><b>Eco</b><span>#5CF2C5</span></div>
+      <div class="sw"><i style="background:#8B7BFF"></i><b>Reverb</b><span>#8B7BFF</span></div>
+      <div class="sw"><i style="background:#E8EEF5"></i><b>Foco</b><span>#E8EEF5</span></div>
+    </div>
+    <p class="type-notes" style="margin-top: 16px">Estados: acierto en Eco, fallo en <span style="color:#FF6B6B">#FF6B6B</span>, a destiempo en <span style="color:#FFC857">#FFC857</span>.</p>
+  </div>
+  <div class="card span-4">
+    <p class="kicker">Tipografía</p>
+    <div class="type-sample">Aa Em7</div>
+    <p class="type-notes">Space Grotesk, títulos · Inter, textos<br><span style="font-family: var(--mono)">JetBrains Mono, tabs y tempos</span></p>
+  </div>
+  <div class="card span-5">
+    <p class="kicker">Ícono de app</p>
+    <div class="icons">
+      <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="28" fill="#10141B"/><g transform="translate(18 18) scale(1.3)"><path d="M35.96 23.64 A13 13 0 0 1 35.96 40.36" fill="none" stroke="#5CF2C5" stroke-width="3.2" stroke-linecap="round"/><path d="M41.32 19.14 A20 20 0 0 1 41.32 44.86" fill="none" stroke="#5CF2C5" stroke-width="3.2" stroke-linecap="round" stroke-opacity=".6"/><path d="M46.68 14.64 A27 27 0 0 1 46.68 49.36" fill="none" stroke="#8B7BFF" stroke-width="3.2" stroke-linecap="round"/><line x1="15" y1="16" x2="15" y2="48" stroke="#E8EEF5" stroke-width="3" stroke-linecap="round"/><circle cx="26" cy="32" r="7.5" fill="#5CF2C5"/></g></svg>
+      <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#5CF2C5"/><path d="M33 22 A12 12 0 0 1 33 42" fill="none" stroke="#07090D" stroke-width="4" stroke-linecap="round"/><path d="M40 16 A20 20 0 0 1 40 48" fill="none" stroke="#07090D" stroke-width="4" stroke-linecap="round"/><circle cx="23" cy="32" r="7" fill="#07090D"/></svg>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#10141B"/><path d="M17 10 A7 7 0 0 1 17 22" fill="none" stroke="#5CF2C5" stroke-width="2.6" stroke-linecap="round"/><circle cx="11" cy="16" r="4" fill="#5CF2C5"/></svg>
+    </div>
+  </div>
+  <div class="card span-7">
+    <p class="kicker">Versiones del logo</p>
+    <div class="variants">
+      <div class="variant" style="background:#07090D; color:#E8EEF5">echo<span style="color:#5CF2C5">fret</span></div>
+      <div class="variant" style="background:#E8EEF5; color:#07090D">echo<span style="color:#5B4DE0">fret</span></div>
+      <div class="variant" style="background:#5CF2C5; color:#07090D">echofret</div>
+    </div>
+  </div>
+</section>
+
+<div class="screen-head">
+  <div><p class="kicker">Pantalla de aprendizaje</p><h2>Tocar con la pista</h2></div>
+  <p>Las notas vienen hacia la línea de "ahora". Cada nota que la app oye queda marcada: verde si salió bien, ámbar si llegó tarde, rojo si no sonó. Debajo, lo que está escuchando el micrófono en tiempo real.</p>
+</div>
+
+<div class="device">
+  <div class="chrome"><i></i><i></i><i></i></div>
+  <div class="app">
+    <nav class="rail" aria-label="Secciones">
+      <svg class="logo" width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><path d="M17 10 A7 7 0 0 1 17 22" fill="none" stroke="#5CF2C5" stroke-width="2.6" stroke-linecap="round"/><path d="M21 6 A12 12 0 0 1 21 26" fill="none" stroke="#8B7BFF" stroke-width="2.6" stroke-linecap="round"/><circle cx="11" cy="16" r="4" fill="#5CF2C5"/></svg>
+      <a href="#" aria-label="Biblioteca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5v14M9 5v14M14 5l5 14"/></svg></a>
+      <a href="#" class="on" aria-label="Práctica"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></a>
+      <a href="#" aria-label="Calentamiento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3c2 4 6 5 6 10a6 6 0 0 1-12 0c0-3 2-4 2-6 2 1 3 2 4 4 0-3 0-5 0-8z"/></svg></a>
+      <a href="#" aria-label="Entrenadores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 21h8M12 17v4M7 4h10l-1 9a4 4 0 0 1-8 0z"/></svg></a>
+      <a href="#" aria-label="Progreso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 19h16M7 15l4-4 3 3 5-6"/></svg></a>
+    </nav>
+
+    <section class="main">
+      <div class="bar">
+        <div class="song"><b>Intro en Mi menor</b><span>Compás 6 de 24 · afinación estándar</span></div>
+        <div class="modes" role="group" aria-label="Modo">
+          <button class="on">Con la pista</button><button>Espera la nota</button><button>Velocidad</button><button>Escuchar</button>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="measures" style="height: 24px"><span style="position:absolute; left:4px">5</span><span style="position:absolute; left:calc(33% + 4px)">6</span><span style="position:absolute; left:calc(66% + 4px)">7</span></div>
+        <div class="highway">
+          <div class="bline" style="left:0%"></div><div class="bline" style="left:33%"></div><div class="bline" style="left:66%"></div>
+          <div class="string" style="top:26px"><em>e</em></div>
+          <div class="string" style="top:66px"><em>B</em></div>
+          <div class="string" style="top:106px"><em>G</em></div>
+          <div class="string" style="top:146px"><em>D</em></div>
+          <div class="string" style="top:186px"><em>A</em></div>
+          <div class="string" style="top:226px"><em>E</em></div>
+
+          <span class="chordtag" style="left:9%">Em</span>
+          <span class="chordtag" style="left:42%">Cmaj7</span>
+          <span class="chordtag" style="left:75%">G</span>
+
+          <div class="n hit" style="left:6%; top:226px">0</div>
+          <div class="n hit" style="left:12%; top:106px">0</div>
+          <div class="n hit" style="left:17%; top:66px">0</div>
+          <div class="n late" style="left:22%; top:26px">0</div>
+          <div class="n hit" style="left:27%; top:146px">2</div>
+          <div class="n miss" style="left:32%; top:66px">3</div>
+          <div class="n live" style="left:38%; top:186px">3</div>
+          <div class="n next" style="left:44%; top:146px">2</div>
+          <div class="n" style="left:49%; top:106px">0</div>
+          <div class="n" style="left:54%; top:66px">0</div>
+          <div class="n" style="left:60%; top:26px">0</div>
+          <div class="n" style="left:70%; top:226px">3</div>
+          <div class="n" style="left:76%; top:186px">2</div>
+          <div class="n" style="left:82%; top:106px">0</div>
+          <div class="n" style="left:88%; top:66px">3</div>
+          <div class="n" style="left:94%; top:26px">3</div>
+          <div class="now"></div>
+        </div>
+      </div>
+
+      <div class="live-row">
+        <div class="panel">
+          <h4>Escuchando</h4>
+          <div class="wave" aria-hidden="true">
+            <i style="height:20%"></i><i style="height:34%"></i><i style="height:60%"></i><i style="height:92%"></i><i style="height:100%"></i><i style="height:84%"></i><i style="height:70%"></i><i style="height:62%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:44%"></i><i style="height:40%"></i><i style="height:36%"></i><i style="height:33%"></i><i style="height:30%"></i><i style="height:27%"></i><i style="height:24%"></i><i style="height:22%"></i><i style="height:20%"></i><i style="height:18%"></i><i style="height:16%"></i><i style="height:14%"></i><i style="height:12%"></i><i style="height:10%"></i>
+          </div>
+          <div class="heard"><b>C3</b><span>✓ justo lo esperado</span></div>
+        </div>
+        <div class="panel">
+          <h4>Tiempo</h4>
+          <div class="timing"><i></i></div>
+          <div class="timing-l"><span>Antes</span><span>+12 ms</span><span>Tarde</span></div>
+        </div>
+        <div class="panel">
+          <h4>Esta pasada</h4>
+          <div class="big">87<small> %</small></div>
+          <div class="streak"><i></i><i></i><i></i><i></i><i class="o"></i><i></i><i></i><i></i><i class="o"></i><i class="o"></i></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="metro">
+        <svg viewBox="0 0 180 180" aria-hidden="true">
+          <circle cx="90" cy="90" r="78" fill="none" stroke="#1E2530" stroke-width="10"/>
+          <circle cx="90" cy="90" r="78" fill="none" stroke="#5CF2C5" stroke-width="10" stroke-linecap="round" stroke-dasharray="122 490" transform="rotate(-90 90 90)"/>
+          <text x="90" y="92" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="48" fill="#E8EEF5">72</text>
+          <text x="90" y="118" text-anchor="middle" font-family="Inter" font-size="12" fill="#8A96A8">BPM · 80 %</text>
+        </svg>
+        <div class="beats"><i class="on"></i><i></i><i></i><i></i></div>
+      </div>
+      <div>
+        <div class="row"><span>Velocidad</span><b>80 %</b></div>
+        <div class="slider"><i></i></div>
+      </div>
+      <div class="row"><span>Bucle</span><b>compases 5–8</b></div>
+      <div class="row"><span>Tono</span><b>0</b></div>
+      <div class="row"><span>Guitarra original</span><b>silenciada</b></div>
+      <div class="tip"><b>Punto débil:</b> el Si al aire del compás 6 llega tarde 3 de 4 veces. Apoya la púa antes de tocarlo.</div>
+    </aside>
+
+    <div class="transport">
+      <button class="play" aria-label="Reproducir"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="#07090D"/></svg></button>
+      <span class="tl-time">0:41</span>
+      <div class="tl" aria-hidden="true"><div class="track"></div><div class="done"></div><div class="loop"></div><i class="err" style="left:29%"></i><i class="err" style="left:33%"></i><i class="err" style="left:58%"></i></div>
+      <span class="tl-time">2:12</span>
+    </div>
+  </div>
+</div>
+</main>
+<footer class="wrap">Echofret · propuesta de marca para AprenderGuitarra</footer>
+</body>
+</html>

@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chordova — propuesta de marca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+:root {
+  --bg: #0E0E22; --surface: #17173A; --line: #2A2A55;
+  --fg: #F7F3E8; --muted: #A9A6D6;
+  --gold: #F2C14E; --rose: #F28FAD; --lilac: #8E8BF0;
+  --hero-bg: #17173A; --hero-fg: #F7F3E8;
+  --font-display: 'DM Serif Display', Georgia, serif; --font-body: Manrope, system-ui, sans-serif;
+  --display-weight: 400; --display-tracking: -0.01em;
+}
+.hero h1 i { color: var(--gold); }
+.hero .stars { position: absolute; inset: 0; pointer-events: none; }
+
+.app { background: var(--bg); display: grid; grid-template-columns: 1fr 340px; min-height: 760px; font-size: 14px; }
+.nav { grid-column: 1 / -1; display: flex; align-items: center; gap: 28px; padding: 18px 32px; border-bottom: 1px solid var(--line); }
+.nav .b { display: flex; align-items: center; gap: 10px; font: 400 22px var(--font-display); margin-right: auto; }
+.nav a { color: var(--muted); text-decoration: none; font-weight: 600; font-size: 13px; }
+.nav a.on { color: var(--gold); }
+
+.center { padding: 34px 40px; display: flex; flex-direction: column; gap: 28px; }
+.center h3 { font: 400 34px var(--font-display); margin: 0; }
+.center h3 + p { margin: 4px 0 0; color: var(--muted); }
+.duel { display: grid; grid-template-columns: 1fr 260px 1fr; align-items: center; gap: 24px; }
+.cc { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 22px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.cc.on { border-color: var(--gold); box-shadow: 0 0 0 6px rgba(242,193,78,.08), 0 20px 50px -20px rgba(242,193,78,.35); }
+.cc .nm { font: 400 56px/1 var(--font-display); }
+.cc .nm small { font: 500 13px var(--font-body); color: var(--muted); display: block; text-align: center; margin-top: 6px; }
+.timer { position: relative; width: 260px; height: 260px; display: grid; place-items: center; }
+.timer svg { position: absolute; inset: 0; }
+.timer .t { text-align: center; }
+.timer b { font: 400 76px/1 var(--font-display); display: block; }
+.timer span { color: var(--muted); font-size: 13px; }
+
+.sky { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 20px 22px 8px; }
+.sky-head { display: flex; justify-content: space-between; align-items: baseline; }
+.sky-head h4 { margin: 0; font: 400 22px var(--font-display); }
+.sky-head span { color: var(--muted); font-size: 12px; }
+
+.side { border-left: 1px solid var(--line); padding: 30px 26px; display: flex; flex-direction: column; gap: 22px; }
+.side h4 { margin: 0 0 12px; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.week { display: flex; align-items: flex-end; gap: 10px; height: 120px; }
+.week div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; color: var(--muted); font-size: 11px; }
+.week i { width: 100%; border-radius: 8px 8px 3px 3px; background: var(--lilac); opacity: .55; }
+.week i.today { background: var(--gold); opacity: 1; }
+.rev { display: flex; flex-direction: column; gap: 8px; }
+.rev a { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
+.rev a b { display: block; font-weight: 700; }
+.rev a span { color: var(--muted); font-size: 12px; }
+.rev .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.go { margin-top: auto; height: 52px; border-radius: 14px; border: 0; background: var(--gold); color: #0E0E22; font: 700 15px var(--font-body); cursor: pointer; }
+.record { display: flex; gap: 10px; }
+.record div { flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.record b { font: 400 30px var(--font-display); display: block; }
+.record span { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<nav class="top"><a href="index.html">← Todas las propuestas</a><span>Propuesta 4 de 5</span></nav>
+<main class="wrap">
+
+<section class="hero">
+  <svg class="stars" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <g fill="#F7F3E8"><circle cx="900" cy="70" r="1.6" opacity=".6"/><circle cx="1040" cy="140" r="1.2" opacity=".5"/><circle cx="980" cy="300" r="2" opacity=".7"/><circle cx="1130" cy="60" r="1.4" opacity=".4"/><circle cx="820" cy="360" r="1.2" opacity=".5"/><circle cx="1100" cy="370" r="1.6" opacity=".6"/></g>
+    <g stroke="#8E8BF0" stroke-opacity=".35"><line x1="900" y1="70" x2="1040" y2="140"/><line x1="1040" y1="140" x2="980" y2="300"/><line x1="980" y1="300" x2="1100" y2="370"/></g>
+  </svg>
+  <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Logo de Chordova: una estrella sobre la cuadrícula de un acorde">
+    <g stroke="#2A2A55" stroke-width="1"><line x1="20" y1="14" x2="20" y2="50"/><line x1="32" y1="14" x2="32" y2="50"/><line x1="44" y1="14" x2="44" y2="50"/><line x1="14" y1="20" x2="50" y2="20"/><line x1="14" y1="32" x2="50" y2="32"/><line x1="14" y1="44" x2="50" y2="44"/></g>
+    <path d="M32 4 C33.6 24 40 30.4 60 32 C40 33.6 33.6 40 32 60 C30.4 40 24 33.6 4 32 C24 30.4 30.4 24 32 4 Z" fill="#F2C14E"/>
+    <circle cx="20" cy="20" r="3" fill="#F28FAD"/><circle cx="44" cy="44" r="3" fill="#F28FAD"/><circle cx="44" cy="20" r="2" fill="#8E8BF0"/>
+  </svg>
+  <div style="position: relative">
+    <p class="kicker" style="color: #A9A6D6">Dirección 4 · Nocturna y elegante</p>
+    <h1>chord<i>ova</i></h1>
+    <p class="tagline">Cada acorde que dominas enciende una estrella.</p>
+    <p class="meaning"><b>Chord + nova</b> (acorde + estrella nueva). Suena natural en inglés, español, portugués e italiano. El logo es una estrella que nace sobre la cuadrícula de un diagrama de acorde, con los puntos de los dedos. Tu progreso se dibuja como un cielo que se va llenando.</p>
+  </div>
+</section>
+
+<section class="sheet">
+  <div class="card span-8">
+    <p class="kicker">Paleta</p>
+    <div class="swatches">
+      <div class="sw"><i style="background:#0E0E22"></i><b>Medianoche</b><span>#0E0E22</span></div>
+      <div class="sw"><i style="background:#17173A"></i><b>Cielo</b><span>#17173A</span></div>
+      <div class="sw"><i style="background:#F2C14E"></i><b>Nova</b><span>#F2C14E</span></div>
+      <div class="sw"><i style="background:#F28FAD"></i><b>Aurora</b><span>#F28FAD</span></div>
+      <div class="sw"><i style="background:#8E8BF0"></i><b>Lavanda</b><span>#8E8BF0</span></div>
+    </div>
+  </div>
+  <div class="card span-4">
+    <p class="kicker">Tipografía</p>
+    <div class="type-sample">Aa <i>Fa</i>maj7</div>
+    <p class="type-notes">DM Serif Display, títulos y acordes · Manrope, textos</p>
+  </div>
+  <div class="card span-5">
+    <p class="kicker">Ícono de app</p>
+    <div class="icons">
+      <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="28" fill="#17173A"/><g stroke="#2A2A55" stroke-width="1.5"><line x1="40" y1="28" x2="40" y2="92"/><line x1="60" y1="28" x2="60" y2="92"/><line x1="80" y1="28" x2="80" y2="92"/><line x1="28" y1="40" x2="92" y2="40"/><line x1="28" y1="60" x2="92" y2="60"/><line x1="28" y1="80" x2="92" y2="80"/></g><path d="M60 14 C62.6 46 74 57.4 106 60 C74 62.6 62.6 74 60 106 C57.4 74 46 62.6 14 60 C46 57.4 57.4 46 60 14 Z" fill="#F2C14E"/><circle cx="40" cy="40" r="5" fill="#F28FAD"/><circle cx="80" cy="80" r="5" fill="#F28FAD"/></svg>
+      <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#F2C14E"/><path d="M32 8 C33.4 26 38 30.6 56 32 C38 33.4 33.4 38 32 56 C30.6 38 26 33.4 8 32 C26 30.6 30.6 26 32 8 Z" fill="#0E0E22"/></svg>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#17173A"/><path d="M16 3 C16.8 13 19 15.2 29 16 C19 16.8 16.8 19 16 29 C15.2 19 13 16.8 3 16 C13 15.2 15.2 13 16 3 Z" fill="#F2C14E"/></svg>
+    </div>
+  </div>
+  <div class="card span-7">
+    <p class="kicker">Versiones del logo</p>
+    <div class="variants">
+      <div class="variant" style="background:#0E0E22; color:#F7F3E8">chord<i style="color:#F2C14E">ova</i></div>
+      <div class="variant" style="background:#F7F3E8; color:#0E0E22">chord<i style="color:#B07D0B">ova</i></div>
+      <div class="variant" style="background:#F2C14E; color:#0E0E22">chordova</div>
+    </div>
+  </div>
+</section>
+
+<div class="screen-head">
+  <div><p class="kicker">Pantalla de aprendizaje</p><h2>Cambios de acordes en 60 s</h2></div>
+  <p>El clásico ejercicio de cambiar entre dos acordes durante un minuto, contado por el micrófono. Debajo, tu cielo de acordes: cada pareja que practicas es una línea, y brilla más cuanto mejor la dominas.</p>
+</div>
+
+<div class="device">
+  <div class="chrome"><i></i><i></i><i></i></div>
+  <div class="app">
+    <nav class="nav" aria-label="Secciones">
+      <span class="b"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 C16.8 13 19 15.2 30 16 C19 16.8 16.8 19 16 30 C15.2 19 13 16.8 2 16 C13 15.2 15.2 13 16 2 Z" fill="#F2C14E"/></svg>chordova</span>
+      <a href="#">Biblioteca</a><a href="#">Práctica</a><a href="#">Calentamiento</a><a href="#" class="on">Entrenadores</a><a href="#">Progreso</a>
+    </nav>
+
+    <section class="center">
+      <div>
+        <h3>Sol ⇄ Re</h3>
+        <p>Cambia en cada golpe. La app cuenta un cambio cuando oye el acorde nuevo completo.</p>
+      </div>
+      <div class="duel">
+        <div class="cc">
+          <svg width="120" height="140" viewBox="0 0 120 140" role="img" aria-label="Sol mayor">
+            <rect x="10" y="12" width="100" height="5" rx="2.5" fill="#F7F3E8"/>
+            <g stroke="#4A4A80" stroke-width="1.5"><line x1="12" y1="17" x2="12" y2="130"/><line x1="31" y1="17" x2="31" y2="130"/><line x1="50" y1="17" x2="50" y2="130"/><line x1="70" y1="17" x2="70" y2="130"/><line x1="89" y1="17" x2="89" y2="130"/><line x1="108" y1="17" x2="108" y2="130"/><line x1="12" y1="45" x2="108" y2="45"/><line x1="12" y1="73" x2="108" y2="73"/><line x1="12" y1="101" x2="108" y2="101"/><line x1="12" y1="130" x2="108" y2="130"/></g>
+            <circle cx="31" cy="59" r="8" fill="#8E8BF0"/><circle cx="12" cy="87" r="8" fill="#8E8BF0"/><circle cx="108" cy="87" r="8" fill="#8E8BF0"/>
+          </svg>
+          <div class="nm">G<small>Sol</small></div>
+        </div>
+        <div class="timer">
+          <svg viewBox="0 0 260 260" aria-hidden="true">
+            <circle cx="130" cy="130" r="116" fill="none" stroke="#2A2A55" stroke-width="3"/>
+            <circle cx="130" cy="130" r="116" fill="none" stroke="#F2C14E" stroke-width="3" stroke-linecap="round" stroke-dasharray="450 729" transform="rotate(-90 130 130)"/>
+            <circle cx="130" cy="130" r="100" fill="none" stroke="#2A2A55" stroke-width="1" stroke-dasharray="2 9"/>
+          </svg>
+          <div class="t"><b>23</b><span>cambios · quedan 0:23</span></div>
+        </div>
+        <div class="cc on">
+          <svg width="120" height="140" viewBox="0 0 120 140" role="img" aria-label="Re mayor">
+            <g font-family="Manrope" font-size="13" fill="#A9A6D6" text-anchor="middle"><text x="12" y="10">×</text><text x="31" y="10">×</text><text x="50" y="10">○</text></g>
+            <rect x="10" y="12" width="100" height="5" rx="2.5" fill="#F7F3E8"/>
+            <g stroke="#4A4A80" stroke-width="1.5"><line x1="12" y1="17" x2="12" y2="130"/><line x1="31" y1="17" x2="31" y2="130"/><line x1="50" y1="17" x2="50" y2="130"/><line x1="70" y1="17" x2="70" y2="130"/><line x1="89" y1="17" x2="89" y2="130"/><line x1="108" y1="17" x2="108" y2="130"/><line x1="12" y1="45" x2="108" y2="45"/><line x1="12" y1="73" x2="108" y2="73"/><line x1="12" y1="101" x2="108" y2="101"/><line x1="12" y1="130" x2="108" y2="130"/></g>
+            <circle cx="70" cy="59" r="8" fill="#F2C14E"/><circle cx="108" cy="59" r="8" fill="#F2C14E"/><circle cx="89" cy="87" r="8" fill="#F2C14E"/>
+          </svg>
+          <div class="nm" style="color:#F2C14E">D<small>Re · ahora</small></div>
+        </div>
+      </div>
+
+      <div class="sky">
+        <div class="sky-head"><h4>Tu cielo de acordes</h4><span>14 acordes · 9 parejas practicadas</span></div>
+        <svg viewBox="0 0 760 230" width="100%" role="img" aria-label="Mapa de acordes conectados por las parejas que practicaste">
+          <g stroke-linecap="round">
+            <line x1="120" y1="120" x2="260" y2="60" stroke="#F2C14E" stroke-width="2.5"/>
+            <line x1="260" y1="60" x2="400" y2="130" stroke="#F2C14E" stroke-width="2.5"/>
+            <line x1="120" y1="120" x2="230" y2="190" stroke="#F2C14E" stroke-width="1.6" opacity=".7"/>
+            <line x1="400" y1="130" x2="540" y2="70" stroke="#F28FAD" stroke-width="1.6" opacity=".8"/>
+            <line x1="400" y1="130" x2="520" y2="190" stroke="#8E8BF0" stroke-width="1.2" opacity=".7"/>
+            <line x1="540" y1="70" x2="680" y2="120" stroke="#8E8BF0" stroke-width="1" stroke-dasharray="3 6"/>
+            <line x1="230" y1="190" x2="400" y2="130" stroke="#F2C14E" stroke-width="1.6" opacity=".6"/>
+            <line x1="260" y1="60" x2="400" y2="130" stroke="#F7F3E8" stroke-width="5" opacity=".08"/>
+          </g>
+          <g font-family="DM Serif Display" font-size="22" fill="#F7F3E8" text-anchor="middle">
+            <circle cx="120" cy="120" r="9" fill="#F2C14E"/><text x="120" y="155">Em</text>
+            <circle cx="260" cy="60" r="12" fill="#F2C14E"/><text x="260" y="36">G</text>
+            <circle cx="400" cy="130" r="12" fill="#F2C14E"/><text x="400" y="168">D</text>
+            <circle cx="230" cy="190" r="7" fill="#F2C14E" opacity=".8"/><text x="196" y="198">C</text>
+            <circle cx="540" cy="70" r="7" fill="#F28FAD"/><text x="540" y="46">Am</text>
+            <circle cx="520" cy="190" r="5" fill="#8E8BF0"/><text x="560" y="198">A7</text>
+            <circle cx="680" cy="120" r="4" fill="#8E8BF0" opacity=".6"/><text x="680" y="98" fill="#A9A6D6">F</text>
+          </g>
+          <circle cx="400" cy="130" r="20" fill="none" stroke="#F2C14E" stroke-opacity=".4"/>
+        </svg>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div>
+        <h4>Récords con Sol ⇄ Re</h4>
+        <div class="record"><div><b>28</b><span>tu mejor minuto</span></div><div><b>+6</b><span>desde la semana pasada</span></div></div>
+      </div>
+      <div>
+        <h4>Minutos esta semana</h4>
+        <div class="week">
+          <div><i style="height:40%"></i>L</div><div><i style="height:65%"></i>M</div><div><i style="height:20%"></i>X</div><div><i style="height:80%"></i>J</div><div><i style="height:55%"></i>V</div><div><i style="height:30%"></i>S</div><div><i class="today" style="height:90%"></i>D</div>
+        </div>
+      </div>
+      <div>
+        <h4>Para hoy</h4>
+        <div class="rev">
+          <a href="#"><span class="dot" style="background:#F28FAD"></span><div><b>Am ⇄ F</b><span>la cejilla aún se apaga</span></div></a>
+          <a href="#"><span class="dot" style="background:#F2C14E"></span><div><b>Intro en Mi menor</b><span>repaso a los 3 días</span></div></a>
+          <a href="#"><span class="dot" style="background:#8E8BF0"></span><div><b>Notas en la 5ª cuerda</b><span>nuevo</span></div></a>
+        </div>
+      </div>
+      <button class="go">Siguiente pareja: C ⇄ G</button>
+    </aside>
+  </div>
+</div>
+</main>
+<footer class="wrap">Chordova · propuesta de marca para AprenderGuitarra</footer>
+</body>
+</html>

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capotone — propuesta de marca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+:root {
+  --bg: #F6EEDF; --surface: #FBF7EF; --line: #E2D5C0;
+  --fg: #2B1B12; --muted: #6E5A48;
+  --walnut: #3B2418; --forest: #2F6B4F; --brass: #C98A4B; --clay: #B5523B;
+  --hero-bg: #3B2418; --hero-fg: #F6EEDF;
+  --font-display: Fraunces, Georgia, serif; --font-body: Inter, system-ui, sans-serif;
+  --display-tracking: -0.02em;
+}
+.hero h1 em { font-style: italic; font-weight: 500; color: #E2B582; }
+
+/* App */
+.app { background: var(--bg); display: grid; grid-template-columns: 1fr 380px; min-height: 760px; font-size: 15px; color: var(--fg); }
+.appbar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 16px 32px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.brand { display: flex; align-items: center; gap: 10px; font: 700 20px var(--font-display); }
+.tabs { display: flex; gap: 6px; }
+.tabs a { text-decoration: none; padding: 8px 14px; border-radius: 999px; color: var(--muted); font-size: 14px; font-weight: 500; }
+.tabs a.on { background: var(--walnut); color: #F6EEDF; }
+
+.sheetpage { padding: 40px 56px 48px; }
+.meta { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 32px; }
+.pill { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--muted); }
+.pill b { color: var(--fg); font-weight: 600; }
+.title { font: 700 48px/1 var(--font-display); letter-spacing: -0.02em; margin: 0; }
+.title em { font-weight: 500; color: var(--muted); font-size: 22px; display: block; margin-top: 10px; font-style: italic; letter-spacing: 0; }
+
+.verse { margin: 0 0 30px; }
+.verse h5 { margin: 0 0 12px; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--brass); font-weight: 600; }
+.ln { position: relative; padding-top: 26px; margin-bottom: 10px; font: 500 22px/1.3 var(--font-display); }
+.ln.dim { opacity: .45; }
+.ch { position: absolute; top: 0; font: 600 15px var(--font-body); color: var(--forest); }
+.ch.cur { background: var(--forest); color: #FBF7EF; padding: 2px 10px; border-radius: 8px; top: -3px; box-shadow: 0 6px 14px -6px rgba(47,107,79,.7); }
+.ch.done { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(110,90,72,.4); }
+.ln.cur { background: linear-gradient(transparent 60%, rgba(201,138,75,.22) 60%); display: inline-block; padding-right: 8px; }
+
+.coach { background: var(--walnut); color: #F6EEDF; padding: 32px 30px; display: flex; flex-direction: column; gap: 22px; }
+.coach .k { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: #CDB9A3; font-weight: 600; margin: 0; }
+.chordname { font: 700 72px/1 var(--font-display); margin: 4px 0 0; }
+.chordname small { font: italic 500 20px var(--font-display); color: #E2B582; margin-left: 8px; }
+.diagram { background: #F6EEDF; border-radius: 18px; padding: 18px 10px 10px; display: grid; place-items: center; }
+.strings-check { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.sc { border-radius: 10px; padding: 8px 0; text-align: center; font-size: 12px; font-weight: 600; background: rgba(246,238,223,.08); color: #CDB9A3; }
+.sc.ok { background: #2F6B4F; color: #F6EEDF; }
+.sc.wait { background: rgba(201,138,75,.25); color: #F3D3AE; outline: 1.5px dashed #C98A4B; }
+.listen { display: flex; align-items: center; gap: 12px; font-size: 14px; color: #E9DCCB; }
+.listen .dot { width: 10px; height: 10px; border-radius: 50%; background: #E2B582; box-shadow: 0 0 0 6px rgba(226,181,130,.2); }
+.nextup { display: flex; align-items: center; gap: 14px; border-top: 1px solid rgba(246,238,223,.14); padding-top: 18px; }
+.nextup .mini { background: rgba(246,238,223,.1); border-radius: 12px; padding: 8px; }
+.nextup b { font: 700 26px var(--font-display); display: block; }
+.nextup span { font-size: 13px; color: #CDB9A3; }
+.coach .actions { display: flex; gap: 10px; margin-top: auto; }
+.btn { height: 48px; padding: 0 20px; border-radius: 12px; border: 0; font: 600 15px var(--font-body); cursor: pointer; }
+.btn.pri { background: #F6EEDF; color: var(--walnut); flex: 1; }
+.btn.sec { background: transparent; color: #F6EEDF; border: 1.5px solid rgba(246,238,223,.4); }
+</style>
+</head>
+<body>
+<nav class="top"><a href="index.html">← Todas las propuestas</a><span>Propuesta 2 de 5</span></nav>
+<main class="wrap">
+
+<section class="hero">
+  <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Logo de Capotone: boca de guitarra con cuerdas y una cejilla">
+    <circle cx="32" cy="32" r="29" fill="#F6EEDF"/>
+    <circle cx="32" cy="32" r="21" fill="#3B2418"/>
+    <circle cx="32" cy="32" r="25" fill="none" stroke="#C98A4B" stroke-width="1.2"/>
+    <g stroke="#F6EEDF" stroke-width="1.3">
+      <line x1="21" y1="4" x2="21" y2="60"/><line x1="25.4" y1="3.4" x2="25.4" y2="60.6"/><line x1="29.8" y1="3" x2="29.8" y2="61"/>
+      <line x1="34.2" y1="3" x2="34.2" y2="61"/><line x1="38.6" y1="3.4" x2="38.6" y2="60.6"/><line x1="43" y1="4" x2="43" y2="60"/>
+    </g>
+    <rect x="15" y="13" width="34" height="8" rx="4" fill="#2F6B4F"/>
+  </svg>
+  <div>
+    <p class="kicker" style="color: #CDB9A3">Dirección 2 · Cálida y editorial</p>
+    <h1>capo<em>tone</em></h1>
+    <p class="tagline">Tu cancionero, que además te escucha.</p>
+    <p class="meaning"><b>Capo + tone</b>: la cejilla (capo en inglés, italiano y portugués) y el tono. Funciona igual en cualquier idioma. El logo es la boca de la guitarra vista de frente, con la cejilla puesta: lo primero que miras al empezar una canción.</p>
+  </div>
+</section>
+
+<section class="sheet">
+  <div class="card span-8">
+    <p class="kicker">Paleta</p>
+    <div class="swatches">
+      <div class="sw"><i style="background:#3B2418"></i><b>Nogal</b><span>#3B2418</span></div>
+      <div class="sw"><i style="background:#2F6B4F"></i><b>Bosque</b><span>#2F6B4F</span></div>
+      <div class="sw"><i style="background:#C98A4B"></i><b>Bronce</b><span>#C98A4B</span></div>
+      <div class="sw"><i style="background:#B5523B"></i><b>Arcilla</b><span>#B5523B</span></div>
+      <div class="sw"><i style="background:#F6EEDF"></i><b>Papel</b><span>#F6EEDF</span></div>
+    </div>
+  </div>
+  <div class="card span-4">
+    <p class="kicker">Tipografía</p>
+    <div class="type-sample">Aa <i style="font-weight:500">Re♯</i></div>
+    <p class="type-notes">Fraunces, títulos y canciones · Inter, textos y acordes</p>
+  </div>
+  <div class="card span-5">
+    <p class="kicker">Ícono de app</p>
+    <div class="icons">
+      <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="28" fill="#3B2418"/><circle cx="60" cy="60" r="34" fill="none" stroke="#C98A4B" stroke-width="2"/><g stroke="#F6EEDF" stroke-width="2"><line x1="42" y1="10" x2="42" y2="110"/><line x1="49.2" y1="10" x2="49.2" y2="110"/><line x1="56.4" y1="10" x2="56.4" y2="110"/><line x1="63.6" y1="10" x2="63.6" y2="110"/><line x1="70.8" y1="10" x2="70.8" y2="110"/><line x1="78" y1="10" x2="78" y2="110"/></g><rect x="32" y="30" width="56" height="13" rx="6.5" fill="#2F6B4F"/></svg>
+      <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#2F6B4F"/><text x="32" y="44" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-weight="700" font-size="36" fill="#F6EEDF">c</text><rect x="14" y="14" width="36" height="6" rx="3" fill="#C98A4B"/></svg>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#3B2418"/><g stroke="#F6EEDF" stroke-width="1.6"><line x1="11" y1="4" x2="11" y2="28"/><line x1="16" y1="4" x2="16" y2="28"/><line x1="21" y1="4" x2="21" y2="28"/></g><rect x="6" y="10" width="20" height="6" rx="3" fill="#2F6B4F"/></svg>
+    </div>
+  </div>
+  <div class="card span-7">
+    <p class="kicker">Versiones del logo</p>
+    <div class="variants">
+      <div class="variant" style="background:#3B2418; color:#F6EEDF">capo<i style="font-weight:500; color:#E2B582">tone</i></div>
+      <div class="variant" style="background:#FBF7EF; color:#3B2418">capo<i style="font-weight:500; color:#2F6B4F">tone</i></div>
+      <div class="variant" style="background:#2F6B4F; color:#F6EEDF">capotone</div>
+    </div>
+  </div>
+</section>
+
+<div class="screen-head">
+  <div><p class="kicker">Pantalla de aprendizaje</p><h2>Cifra · Espera el acorde</h2></div>
+  <p>La canción se lee como un cancionero de papel. El acorde que toca ahora se ilumina y a la derecha aparece grande, con la digitación. La app espera hasta oír las seis cuerdas bien y entonces pasa al siguiente.</p>
+</div>
+
+<div class="device">
+  <div class="chrome"><i></i><i></i><i></i></div>
+  <div class="app">
+    <header class="appbar">
+      <div class="brand">
+        <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="#3B2418"/><g stroke="#F6EEDF" stroke-width="2.4"><line x1="24" y1="6" x2="24" y2="58"/><line x1="32" y1="4" x2="32" y2="60"/><line x1="40" y1="6" x2="40" y2="58"/></g><rect x="14" y="15" width="36" height="10" rx="5" fill="#2F6B4F"/></svg>
+        capotone
+      </div>
+      <nav class="tabs" aria-label="Secciones"><a href="#">Biblioteca</a><a href="#" class="on">Práctica</a><a href="#">Calentamiento</a><a href="#">Entrenadores</a><a href="#">Progreso</a></nav>
+    </header>
+
+    <section class="sheetpage">
+      <h3 class="title">Canción de la tarde<em>tu versión acústica · ejemplo</em></h3>
+      <div class="meta">
+        <span class="pill">Cejilla <b>traste 2</b></span>
+        <span class="pill">Tono <b>Si menor</b></span>
+        <span class="pill">Afinación <b>estándar</b></span>
+        <span class="pill">Velocidad <b>70 %</b></span>
+      </div>
+
+      <div class="verse">
+        <h5>Estrofa 1</h5>
+        <div class="ln dim"><span class="ch done" style="left:0">Am</span><span class="ch done" style="left:210px">F</span>Bajo la luz de la ventana</div>
+        <div class="ln dim"><span class="ch done" style="left:0">C</span><span class="ch done" style="left:240px">G</span>la ciudad se queda en calma</div>
+        <div class="ln cur"><span class="ch cur" style="left:0">Am</span><span class="ch" style="left:190px">F</span>y yo busco otra canción</div>
+        <div class="ln"><span class="ch" style="left:0">C</span><span class="ch" style="left:250px">E7</span>para empezar de nuevo</div>
+      </div>
+      <div class="verse">
+        <h5>Estribillo</h5>
+        <div class="ln"><span class="ch" style="left:0">F</span><span class="ch" style="left:150px">G</span><span class="ch" style="left:280px">C</span>Toca lento, toca claro</div>
+        <div class="ln"><span class="ch" style="left:0">Am</span><span class="ch" style="left:230px">E7</span>que el tiempo ya no apura</div>
+      </div>
+    </section>
+
+    <aside class="coach">
+      <div>
+        <p class="k">Toca ahora</p>
+        <p class="chordname">Am<small>La menor</small></p>
+      </div>
+      <div class="diagram">
+        <svg width="220" height="230" viewBox="0 0 220 230" role="img" aria-label="Diagrama de La menor: cuerda 2 traste 1, cuerdas 3 y 4 traste 2, sexta sin tocar">
+          <g font-family="Inter" font-size="14" fill="#6E5A48" text-anchor="middle">
+            <text x="35" y="20">×</text><text x="65" y="20">○</text><text x="185" y="20">○</text>
+          </g>
+          <rect x="30" y="30" width="160" height="6" rx="3" fill="#3B2418"/>
+          <g stroke="#B9A68F" stroke-width="2">
+            <line x1="35" y1="36" x2="35" y2="216"/><line x1="65" y1="36" x2="65" y2="216"/><line x1="95" y1="36" x2="95" y2="216"/><line x1="125" y1="36" x2="125" y2="216"/><line x1="155" y1="36" x2="155" y2="216"/><line x1="185" y1="36" x2="185" y2="216"/>
+            <line x1="35" y1="81" x2="185" y2="81"/><line x1="35" y1="126" x2="185" y2="126"/><line x1="35" y1="171" x2="185" y2="171"/><line x1="35" y1="216" x2="185" y2="216"/>
+          </g>
+          <circle cx="155" cy="58" r="14" fill="#2F6B4F"/><text x="155" y="63" text-anchor="middle" font-family="Inter" font-weight="600" font-size="13" fill="#FBF7EF">1</text>
+          <circle cx="95" cy="103" r="14" fill="#2F6B4F"/><text x="95" y="108" text-anchor="middle" font-family="Inter" font-weight="600" font-size="13" fill="#FBF7EF">2</text>
+          <circle cx="125" cy="103" r="14" fill="#C98A4B"/><text x="125" y="108" text-anchor="middle" font-family="Inter" font-weight="600" font-size="13" fill="#2B1B12">3</text>
+        </svg>
+      </div>
+      <div>
+        <p class="k" style="margin-bottom: 10px">Cuerdas que suenan bien</p>
+        <div class="strings-check">
+          <div class="sc">6ª ×</div><div class="sc ok">5ª ✓</div><div class="sc ok">4ª ✓</div><div class="sc wait">3ª</div><div class="sc ok">2ª ✓</div><div class="sc ok">1ª ✓</div>
+        </div>
+      </div>
+      <div class="listen"><span class="dot"></span>La 3ª cuerda suena apagada: apoya mejor el dedo 3.</div>
+      <div class="nextup">
+        <div class="mini"><svg width="44" height="50" viewBox="0 0 44 50" aria-hidden="true"><g stroke="#CDB9A3" stroke-width="1.2"><line x1="4" y1="4" x2="4" y2="46"/><line x1="11" y1="4" x2="11" y2="46"/><line x1="18" y1="4" x2="18" y2="46"/><line x1="25" y1="4" x2="25" y2="46"/><line x1="32" y1="4" x2="32" y2="46"/><line x1="39" y1="4" x2="39" y2="46"/><line x1="4" y1="18" x2="39" y2="18"/><line x1="4" y1="32" x2="39" y2="32"/></g><rect x="2" y="7" width="40" height="6" rx="3" fill="#E2B582"/><circle cx="25" cy="25" r="3.5" fill="#E2B582"/><circle cx="18" cy="39" r="3.5" fill="#E2B582"/><circle cx="11" cy="39" r="3.5" fill="#E2B582"/></svg></div>
+        <div><span>Después</span><b>F</b></div>
+      </div>
+      <div class="actions">
+        <button class="btn pri">Saltar acorde</button>
+        <button class="btn sec">Repetir verso</button>
+      </div>
+    </aside>
+  </div>
+</div>
+</main>
+<footer class="wrap">Capotone · propuesta de marca para AprenderGuitarra</footer>
+</body>
+</html>
