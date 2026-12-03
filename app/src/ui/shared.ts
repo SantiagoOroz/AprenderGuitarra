@@ -95,11 +95,11 @@ export function waitUntilContextTime(
   });
 }
 
-/** Coloured difficulty pill ("3/10 · Fácil"), reasons as tooltip. */
+/** Coloured difficulty pill ("3/10"), colour = level, reasons as tooltip. */
 export function difficultyPill(d: { rating: number; level: number; label: string; reasons: readonly string[] }): HTMLElement {
   return el('span', {
     className: `diff-pill diff-${d.level}`,
-    text: `${d.rating}/10 · ${d.label}`,
-    attrs: { title: d.reasons.join('. ') },
+    text: `${d.rating}/10`,
+    attrs: { title: `${d.label}. ${d.reasons.join('. ')}` },
   });
 }
