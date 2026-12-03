@@ -1,0 +1,490 @@
+/**
+ * "Verificación" tab: a guided protocol that records the audio of every attempt, runs the app's
+ * live detector AND an independent check on the clip, and says who was wrong (app, player, none).
+ */
+import { ClipBuffer } from '../audio/clipBuffer';
+import { FRAME_SIZE, type MicCapture } from '../audio/mic';
+import { encodeWav16 } from '../audio/wavEncode';
+import { db, requestPersistentStorage } from '../db';
+import { chromaFromSamples } from '../dsp/chroma';
+import { clopperPearsonUpper, trialsStillNeeded } from '../dsp/stats';
+import { makeZip } from '../export/zipStore';
+import type { ChordName } from '../music/chords';
+import { midiToName } from '../music/notes';
+import { isRealStrum } from '../music/strum';
+import { verifyChord, verifyNote } from '../music/verify';
+import type { DiagTrial } from '../practice/diagTypes';
+import { analyzeChord, analyzeNote, classifyTrial, type SelfLabel, type Verdict } from '../practice/oracle';
+import { buildPlan, CATEGORY_LABEL, MODES, type Category, type Mode, type PlanItem } from '../practice/protocol';
+import { getSettings } from '../settings';
+import { getLatencyMs } from '../storage';
+import { el, type AppContext } from './shared';
+
+const ARM_DELAY_S = 0.8;
+const PRE_S = 1.5;
+const POST_S = 2.0;
+const WINDOW_START_S = 0.15;
+const WINDOW_END_S = 0.4;
+const NOTE_WINDOW_S = 1.0;
+const TIMEOUT_S = 15;
+const PRIMER_GAP_S = 0.5;
+
+const VERDICT_TEXT: Record<Verdict, string> = {
+  correct: 'Todo bien: la app y el audio coinciden',
+  app_fn: 'ERROR DE LA APP: el audio estaba bien y la app lo rechazó',
+  app_fp: 'ERROR DE LA APP: el audio estaba mal y la app lo aceptó',
+  app_carry: 'ERROR DE LA APP: lo tocaste bien, pero detectó el acorde anterior',
+  user: 'Error tuyo: el audio no contiene lo pedido (la app rechazó bien)',
+  ambiguous: 'Ambiguo: el análisis del audio no es seguro. Dinos si tocaste bien o mal',
+};
+
+const sessionId = (): string => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+
+function rmsOf(s: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < s.length; i++) sum += s[i] * s[i];
+  return Math.sqrt(sum / s.length);
+}
+
+/** First 256-sample block whose level reaches half of the loudest one (onset estimate when the app saw none). */
+function onsetByEnergy(clip: Float32Array): number {
+  const B = 256;
+  const levels: number[] = [];
+  for (let i = 0; i + B <= clip.length; i += B) levels.push(rmsOf(clip.subarray(i, i + B)));
+  const max = Math.max(0, ...levels);
+  const k = levels.findIndex((l) => l >= max * 0.5);
+  return Math.max(0, k) * B;
+}
+
+function download(name: string, data: Uint8Array | string, type: string): void {
+  const blob = new Blob([data as BlobPart], { type });
+  const a = el('a', { attrs: { href: URL.createObjectURL(blob), download: name } });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+export function mountVerification(root: HTMLElement, app: AppContext): void {
+  let mode: Mode = 'rapida';
+  let plan: PlanItem[] = [];
+  let planIdx = 0;
+  let session = sessionId();
+  let mic: MicCapture | null = null;
+  let clips: ClipBuffer | null = null;
+
+  type Phase = 'idle' | 'waiting' | 'capturing' | 'tail' | 'result';
+  let phase: Phase = 'idle';
+  let item: PlanItem | null = null;
+  let armedAt = 0;
+  let primerT: number | null = null;
+  let onsetT = 0;
+  let recentRms: { centre: number; rms: number }[] = [];
+  let preRms: number[] = [];
+  let windowRms: number[] = [];
+  let chromaFrames: Float64Array[] = [];
+  let readings: { t: number; freq: number; clarity: number }[] = [];
+  let gate = 0.001;
+  let appVerdict: { ok: boolean; top1: string | null; scores: { chord: string; score: number }[]; detectedMidi: number | null; cents: number | null } | null = null;
+  let lastId: number | null = null;
+  let timeoutTimer: number | undefined;
+
+  const modeSelect = el(
+    'select',
+    { attrs: { 'aria-label': 'Modo del protocolo' } },
+    (Object.keys(MODES) as Mode[]).map((m) => el('option', { text: MODES[m].label, attrs: { value: m } })),
+  );
+  modeSelect.addEventListener('change', () => {
+    mode = modeSelect.value as Mode;
+    void renderTable();
+  });
+  const startBtn = el('button', { className: 'primary', text: 'Empezar protocolo', attrs: { type: 'button' } });
+  const noReactBtn = el('button', { text: 'Toqué y la app no reaccionó', attrs: { type: 'button' } });
+  const skipBtn = el('button', { text: 'Saltar este', attrs: { type: 'button' } });
+  const nextBtn = el('button', { className: 'primary', text: 'Siguiente', attrs: { type: 'button' } });
+  const exportBtn = el('button', { text: 'Exportar ZIP (JSON + audios)', attrs: { type: 'button' } });
+  const clearBtn = el('button', { className: 'danger', text: 'Borrar datos de verificación', attrs: { type: 'button' } });
+  const goodBtn = el('button', { text: 'Toqué bien', attrs: { type: 'button' } });
+  const badBtn = el('button', { text: 'Toqué mal', attrs: { type: 'button' } });
+  const progress = el('p', { className: 'muted' });
+  const instruction = el('div', { className: 'target-note' });
+  const detail = el('div', { className: 'muted' });
+  const status = el('div', { className: 'feedback', attrs: { 'aria-live': 'polite' } });
+  const analysis = el('pre', { className: 'diagram' });
+  const labelRow = el('div', { className: 'row' }, [goodBtn, badBtn, el('span', { className: 'muted small', text: ' (solo cuenta si el análisis del audio dudó)' })]);
+  const table = el('div');
+  const notice = el('p', { className: 'muted', text: 'Activa el micrófono para empezar.' });
+  [noReactBtn, skipBtn, nextBtn].forEach((b) => (b.disabled = true));
+  labelRow.hidden = true;
+
+  root.replaceChildren(
+    el('h2', { text: 'Verificación de la detección' }),
+    el('p', {
+      className: 'muted',
+      text: 'Guarda el audio de cada intento y lo analiza con otro método (una FFT larga por cuerda). Así se ve, en cada fallo, si se equivocó la app o tú. Congela la versión y los ajustes mientras lo haces.',
+    }),
+    el('div', { className: 'row' }, [el('label', {}, ['Modo: ', modeSelect]), startBtn]),
+    progress,
+    el('div', { className: 'target-card' }, [instruction, detail]),
+    status,
+    analysis,
+    labelRow,
+    el('div', { className: 'row' }, [noReactBtn, skipBtn, nextBtn]),
+    el('h3', { text: 'Estado por categoría' }),
+    table,
+    el('div', { className: 'row' }, [exportBtn, clearBtn]),
+    notice,
+  );
+
+  // ------------------------------------------------------------------ results table
+  async function renderTable(): Promise<void> {
+    const all = await db.diagTrials.toArray();
+    const maxRate = MODES[mode].maxRate;
+    const head = el('tr', {}, ['Categoría', 'Válidos', 'Errores app', 'Errores tuyos', 'Ambiguos', 'Error app (máx. 95 %)', 'Estado'].map((h) => el('th', { text: h })));
+    const rows = (Object.keys(CATEGORY_LABEL) as Category[]).map((cat) => {
+      const mine = all.filter((t) => t.category === cat);
+      const amb = mine.filter((t) => t.verdict === 'ambiguous').length;
+      const valid = mine.length - amb;
+      const fn = mine.filter((t) => t.verdict === 'app_fn').length;
+      const fp = mine.filter((t) => t.verdict === 'app_fp').length;
+      const carry = mine.filter((t) => t.verdict === 'app_carry').length;
+      const user = mine.filter((t) => t.verdict === 'user').length;
+      const errors = fn + fp + carry;
+      const upper = clopperPearsonUpper(errors, valid);
+      let state: string;
+      if (valid === 0) state = 'sin datos';
+      else if (upper <= maxRate) state = '✔ suficiente';
+      else if (errors >= 3 && errors / valid > maxRate) state = '✖ arreglar la app';
+      else {
+        const need = trialsStillNeeded(errors, valid, maxRate);
+        state = need === null ? '✖ no alcanza: arreglar la app' : `faltan ~${need} intentos`;
+      }
+      if (mine.length > 0 && amb / mine.length > 0.15) state += ' · demasiados ambiguos (>15 %)';
+      return el('tr', {}, [
+        CATEGORY_LABEL[cat],
+        String(valid),
+        `${errors}${errors ? ` (falso neg. ${fn}, falso pos. ${fp}, arrastre ${carry})` : ''}`,
+        String(user),
+        String(amb),
+        valid ? `${Math.round(upper * 100)} %` : '—',
+        state,
+      ].map((t) => el('td', { text: t })));
+    });
+    table.replaceChildren(
+      el('table', { className: 'results-table' }, [el('thead', {}, [head]), el('tbody', {}, rows)]),
+      el('p', { className: 'muted small', text: `Criterio: el error real de la app, con 95 % de confianza, queda por debajo de ${Math.round(maxRate * 100)} %. Los ambiguos no cuentan.` }),
+    );
+  }
+
+  // ------------------------------------------------------------------ trial flow
+  function describeItem(it: PlanItem): void {
+    const label = CATEGORY_LABEL[it.category];
+    if (it.kind === 'note') {
+      instruction.textContent = `${it.expected}  ·  cuerda ${it.string}, traste ${it.fret}`;
+      detail.textContent = `${label}. Pulsa la cuerda y púntea una vez, dejándola sonar.`;
+    } else if (it.category === 'transicion') {
+      instruction.textContent = `${it.prev} → ${it.expected}`;
+      detail.textContent = `${label}. Rasguea ${it.prev}, déjalo sonar y a los ~2 s cambia a ${it.expected} y rasguea SIN apagar.`;
+    } else if (it.category === 'trampa') {
+      instruction.textContent = `Toca ${it.played}  (la app pide ${it.expected})`;
+      detail.textContent = `${label}. Toca ${it.played} a propósito: la app debería rechazarlo.`;
+    } else {
+      instruction.textContent = it.expected;
+      detail.textContent = `${label}. Apaga las cuerdas y rasguea limpio.`;
+    }
+  }
+
+  function startItem(): void {
+    clearTimeout(timeoutTimer);
+    if (planIdx >= plan.length) {
+      phase = 'idle';
+      instruction.textContent = 'Protocolo completo';
+      detail.textContent = '';
+      status.textContent = 'Revisa la tabla y exporta el ZIP si quieres analizarlo con otra herramienta.';
+      progress.textContent = `${plan.length} de ${plan.length}`;
+      [noReactBtn, skipBtn, nextBtn].forEach((b) => (b.disabled = true));
+      return;
+    }
+    item = plan[planIdx];
+    progress.textContent = `Intento ${planIdx + 1} de ${plan.length}`;
+    describeItem(item);
+    analysis.textContent = '';
+    labelRow.hidden = true;
+    status.className = 'feedback';
+    status.textContent = 'Preparando…';
+    nextBtn.disabled = true;
+    skipBtn.disabled = false;
+    noReactBtn.disabled = false;
+    phase = 'waiting';
+    primerT = null;
+    preRms = [];
+    windowRms = [];
+    chromaFrames = [];
+    readings = [];
+    recentRms = [];
+    appVerdict = null;
+    const now = mic?.context.currentTime ?? 0;
+    armedAt = now + ARM_DELAY_S;
+    window.setTimeout(() => {
+      if (phase === 'waiting') status.textContent = item?.prev && primerT === null ? `Esperando ${item.prev}…` : 'Esperando el golpe…';
+    }, ARM_DELAY_S * 1000);
+    timeoutTimer = window.setTimeout(() => {
+      if (phase === 'waiting') status.textContent = 'No detecto golpes. Si tocaste y no pasó nada, pulsa «Toqué y la app no reaccionó».';
+    }, TIMEOUT_S * 1000);
+  }
+
+  /** Verdict of the live detector, computed WINDOW_END_S after the onset (same rules as the chord and note tests). */
+  function computeAppVerdict(): void {
+    if (!item) return;
+    const { chordMargin, toleranceCents } = getSettings();
+    if (item.kind === 'chord') {
+      const v = verifyChord(item.expected as ChordName, chromaFrames, { margin: chordMargin });
+      appVerdict = {
+        ok: v.ok,
+        top1: v.scores[0]?.chord ?? null,
+        scores: v.scores.slice(0, 5).map((s) => ({ chord: s.chord, score: Math.round(s.score * 1000) / 1000 })),
+        detectedMidi: null,
+        cents: null,
+      };
+    } else {
+      const v = verifyNote(item.midi ?? 0, readings, { toleranceCents });
+      appVerdict = {
+        ok: v.ok,
+        top1: v.detectedMidi === null ? null : midiToName(v.detectedMidi),
+        scores: [],
+        detectedMidi: v.detectedMidi,
+        cents: v.cents === null ? null : Math.round(v.cents * 10) / 10,
+      };
+    }
+  }
+
+  async function finish(noOnset: boolean): Promise<void> {
+    if (!item || !mic || !clips) return;
+    clearTimeout(timeoutTimer);
+    phase = 'result';
+    const it = item;
+    const sr = mic.sampleRate;
+    const end = mic.context.currentTime;
+    const t0 = noOnset ? end - 6 : onsetT - PRE_S;
+    const t1 = noOnset ? end : onsetT + POST_S;
+    const { samples, start } = clips.extract(Math.max(0, t0), t1);
+    const onsetIdx = noOnset ? onsetByEnergy(samples) : Math.round((onsetT - start) * sr);
+    const a4 = getSettings().a4;
+
+    let oracle: DiagTrial['oracle'];
+    let good: boolean | null;
+    let attack = Infinity;
+    if (it.kind === 'chord') {
+      const o = analyzeChord(samples, sr, onsetIdx, it.expected as ChordName, it.prev, a4);
+      good = o.good;
+      attack = o.attackRatio;
+      oracle = {
+        good, ratios: o.ratios.map((r) => (r === null ? null : Math.round(r * 10) / 10)),
+        missingStrings: o.missing, uncertainStrings: o.uncertain,
+        extraRatio: Math.round(o.extraRatio * 100) / 100, attackRatio: Number.isFinite(o.attackRatio) ? Math.round(o.attackRatio * 100) / 100 : null,
+        prevResidual: o.prevResidual === null ? null : Math.round(o.prevResidual * 100) / 100,
+        peakFreq: null, cents: null, dominantMidi: null,
+      };
+    } else {
+      const o = analyzeNote(samples, sr, onsetIdx, it.midi ?? 0, a4);
+      good = o.good;
+      oracle = {
+        good, ratios: [], missingStrings: [], uncertainStrings: [], extraRatio: null, attackRatio: null, prevResidual: null,
+        peakFreq: o.peakFreq === null ? null : Math.round(o.peakFreq * 10) / 10,
+        cents: o.cents === null ? null : Math.round(o.cents * 10) / 10, dominantMidi: o.dominantMidi,
+      };
+    }
+
+    const app = appVerdict ?? { ok: false, top1: null, scores: [], detectedMidi: null, cents: null };
+    const verdict = classifyTrial({
+      appOk: app.ok, appTop1: app.top1, expected: it.expected, prev: it.prev,
+      category: it.category, good, attackRatio: attack, selfLabel: null,
+    });
+    const s = getSettings();
+    const record: DiagTrial = {
+      sessionId: session,
+      timestamp: new Date().toISOString(),
+      category: it.category, kind: it.kind, expected: it.expected, prev: it.prev, played: it.played,
+      string: it.string, fret: it.fret, sampleRate: sr, latencyMs: getLatencyMs(),
+      settings: { chordMargin: s.chordMargin, toleranceCents: s.toleranceCents, clarityThreshold: s.clarityThreshold, gate },
+      onsetIdx, noOnset,
+      primerGapS: primerT === null || noOnset ? null : Math.round((onsetT - primerT) * 100) / 100,
+      app: {
+        ...app,
+        readings: readings.slice(0, 60).map((r) => ({ t: Math.round((r.t - onsetT) * 1000) / 1000, freq: Math.round(r.freq * 10) / 10, clarity: Math.round(r.clarity * 100) / 100 })),
+        preRms: preRms.map((x) => Math.round(x * 1e5) / 1e5),
+        windowRms: windowRms.map((x) => Math.round(x * 1e5) / 1e5),
+      },
+      oracle, selfLabel: null, verdict,
+      audio: new Blob([encodeWav16(samples, sr) as BlobPart], { type: 'audio/wav' }),
+    };
+    lastId = await db.diagTrials.add(record);
+    showResult(record, noOnset);
+    await renderTable();
+  }
+
+  function showResult(r: DiagTrial, noOnset: boolean): void {
+    const bad = r.verdict === 'app_fn' || r.verdict === 'app_fp' || r.verdict === 'app_carry';
+    status.className = `feedback ${r.verdict === 'correct' ? 'good' : bad ? 'bad' : ''}`;
+    status.textContent = VERDICT_TEXT[r.verdict];
+    const lines = [`App: ${noOnset ? 'no detectó ningún golpe' : r.app.ok ? 'aceptó' : 'rechazó'}${r.app.top1 ? ` (mejor candidato ${r.app.top1})` : ''}`];
+    if (r.kind === 'chord') {
+      const names = ['E', 'A', 'D', 'G', 'B', 'e'];
+      const strings = r.oracle.ratios.map((x, i) => (x === null ? `${names[i]}:-` : `${names[i]}:${r.oracle.missingStrings.includes(6 - i) ? '✗' : r.oracle.uncertainStrings.includes(6 - i) ? '?' : '✓'}`));
+      lines.push(`Audio, cuerdas: ${strings.join(' ')}`);
+      lines.push(`Notas ajenas: ${Math.round((r.oracle.extraRatio ?? 0) * 100)} %  ·  ataque nuevo: ${r.oracle.attackRatio ?? '—'}×${r.oracle.prevResidual !== null ? `  ·  parecido al anterior: ${r.oracle.prevResidual}` : ''}`);
+      if (r.app.scores.length) lines.push(`Ranking app: ${r.app.scores.slice(0, 3).map((s) => `${s.chord} ${s.score}`).join(' · ')}`);
+    } else {
+      lines.push(`Audio: pico a ${r.oracle.peakFreq ?? '—'} Hz (${r.oracle.cents ?? '—'} cents), nota dominante ${r.oracle.dominantMidi === null ? '—' : midiToName(r.oracle.dominantMidi)}`);
+      lines.push(`App: ${r.app.detectedMidi === null ? 'sin nota' : midiToName(r.app.detectedMidi)}${r.app.cents === null ? '' : ` (${r.app.cents} cents)`}`);
+    }
+    analysis.textContent = lines.join('\n');
+    labelRow.hidden = r.verdict !== 'ambiguous';
+    nextBtn.disabled = false;
+    skipBtn.disabled = true;
+    noReactBtn.disabled = true;
+  }
+
+  async function setLabel(label: SelfLabel): Promise<void> {
+    if (lastId === null) return;
+    const r = await db.diagTrials.get(lastId);
+    if (!r) return;
+    const attack = r.oracle.attackRatio ?? Infinity;
+    r.selfLabel = label;
+    r.verdict = classifyTrial({
+      appOk: r.app.ok, appTop1: r.app.top1, expected: r.expected, prev: r.prev,
+      category: r.category, good: r.oracle.good, attackRatio: attack, selfLabel: label,
+    });
+    await db.diagTrials.put(r);
+    showResult(r, r.noOnset);
+    await renderTable();
+  }
+
+  // ------------------------------------------------------------------ audio hooks
+  app.pitch.on((ev) => {
+    gate = ev.gate;
+    if (phase === 'capturing' && item?.kind === 'note' && ev.reading && ev.time >= onsetT) {
+      readings.push({ t: ev.time, freq: ev.reading.freq, clarity: ev.reading.clarity });
+    }
+  });
+
+  app.whenMic((m) => {
+    mic = m;
+    clips = new ClipBuffer(m.sampleRate, 14);
+    notice.remove();
+    m.rawChunks.on((c) => {
+      clips?.push(c);
+      if (phase === 'tail' && c.time >= onsetT + POST_S) void finish(false);
+    });
+    m.onsets.on((t) => {
+      if (phase !== 'waiting' || !item || t < armedAt) return;
+      if (item.category === 'transicion' && primerT === null) {
+        primerT = t;
+        status.textContent = `Bien. Ahora cambia a ${item.expected} y rasguea.`;
+        return;
+      }
+      if (primerT !== null && t < primerT + PRIMER_GAP_S) return;
+      onsetT = t - getLatencyMs() / 1000;
+      preRms = recentRms.filter((f) => f.centre < onsetT - 0.05).map((f) => f.rms);
+      windowRms = [];
+      chromaFrames = [];
+      readings = [];
+      phase = 'capturing';
+      status.textContent = 'Escuchando…';
+    });
+    m.frames.on((frame) => {
+      const centre = frame.time - (FRAME_SIZE - 1) / 2 / m.sampleRate;
+      if (phase === 'waiting') {
+        recentRms.push({ centre, rms: rmsOf(frame.samples) });
+        if (recentRms.length > 4) recentRms.shift();
+        return;
+      }
+      if (phase !== 'capturing' || !item) return;
+      if (item.kind === 'chord' && centre >= onsetT + WINDOW_START_S && centre <= onsetT + WINDOW_END_S) {
+        chromaFrames.push(chromaFromSamples(frame.samples, m.sampleRate, getSettings().a4));
+        windowRms.push(rmsOf(frame.samples));
+      }
+      const doneAt = item.kind === 'chord' ? WINDOW_END_S : NOTE_WINDOW_S;
+      if (centre > onsetT + doneAt) {
+        if (item.kind === 'chord') {
+          // A quiet window is not a strum. The "no attack" test is skipped: in a transition the old chord still rings.
+          const strum = isRealStrum(windowRms, [], gate);
+          if (!strum.ok) {
+            phase = 'waiting';
+            armedAt = m.context.currentTime;
+            status.textContent = 'Eso fue muy débil o ruido. Rasguea con más fuerza.';
+            return;
+          }
+        }
+        computeAppVerdict();
+        phase = 'tail';
+        status.textContent = 'Grabando el final del acorde…';
+      }
+    });
+    if (phase === 'idle' && plan.length > 0) startItem();
+  });
+
+  // ------------------------------------------------------------------ buttons
+  startBtn.addEventListener('click', () => {
+    void requestPersistentStorage();
+    plan = buildPlan(mode);
+    planIdx = 0;
+    session = sessionId();
+    if (!mic) {
+      status.textContent = 'Activa el micrófono primero.';
+      return;
+    }
+    startItem();
+  });
+  nextBtn.addEventListener('click', () => {
+    planIdx++;
+    startItem();
+  });
+  skipBtn.addEventListener('click', () => {
+    planIdx++;
+    startItem();
+  });
+  noReactBtn.addEventListener('click', () => void finish(true));
+  goodBtn.addEventListener('click', () => void setLabel('bien'));
+  badBtn.addEventListener('click', () => void setLabel('mal'));
+
+  clearBtn.addEventListener('click', async () => {
+    if (!confirm('¿Borrar todos los intentos de verificación y sus audios de este navegador?')) return;
+    await db.diagTrials.clear();
+    await renderTable();
+  });
+
+  exportBtn.addEventListener('click', async () => {
+    const all = await db.diagTrials.toArray();
+    if (all.length === 0) {
+      status.textContent = 'No hay intentos que exportar.';
+      return;
+    }
+    const entries: { name: string; data: Uint8Array }[] = [];
+    const trials = [];
+    for (const t of all) {
+      const file = `wav/${String(t.id).padStart(4, '0')}_${t.category}_${t.played ?? t.expected}${t.prev ? `_desde-${t.prev}` : ''}.wav`;
+      entries.push({ name: file, data: new Uint8Array(await t.audio.arrayBuffer()) });
+      const { audio: _audio, ...rest } = t;
+      void _audio;
+      trials.push({ ...rest, audioFile: file });
+    }
+    const enc = new TextEncoder();
+    entries.unshift(
+      { name: 'session.json', data: enc.encode(JSON.stringify({ exportedAt: new Date().toISOString(), userAgent: navigator.userAgent, trials }, null, 1)) },
+      { name: 'LEEME.txt', data: enc.encode(README) },
+    );
+    download(`verificacion-${session}.zip`, makeZip(entries), 'application/zip');
+  });
+
+  void renderTable();
+}
+
+const README = `Verificación de la detección (AprenderGuitarra)
+
+session.json: un intento por elemento de "trials". Cada uno tiene su audio en "audioFile" (WAV mono 16 bits).
+- category: acorde | transicion | trampa | nota. expected = lo que pedía la app; played = acorde tocado a propósito (trampas); prev = acorde anterior (transiciones).
+- onsetIdx: muestra del WAV donde empieza el golpe (el clip va de -1,5 s a +2 s). noOnset = la app no detectó golpe (el usuario lo avisó).
+- app: lo que dijo el detector EN VIVO (ok, top1, scores, lecturas de pitch, RMS).
+- oracle: análisis independiente del audio con una FFT larga. ratios = pico/ruido por cuerda (más de ~12 suena, menos de ~4 no suena), missingStrings = cuerdas que no suenan, extraRatio = proporción de notas ajenas, attackRatio = ataque nuevo respecto a antes del golpe, good = lo pedido está en el audio (null = no se sabe).
+- verdict: correct | app_fn (falso negativo de la app) | app_fp (falso positivo) | app_carry (detectó el acorde anterior) | user (error del que toca) | ambiguous.
+- selfLabel: lo que dijo el usuario cuando el análisis dudó.
+`;

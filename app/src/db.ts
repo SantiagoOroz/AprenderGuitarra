@@ -4,11 +4,13 @@
  */
 import Dexie, { type Table } from 'dexie';
 import type { AttemptRecord, RecordingRecord, SongRecord } from './core/contracts';
+import type { DiagTrial } from './practice/diagTypes';
 
 export class AppDb extends Dexie {
   songs!: Table<SongRecord, number>;
   attempts!: Table<AttemptRecord, number>;
   recordings!: Table<RecordingRecord, number>;
+  diagTrials!: Table<DiagTrial, number>;
 
   constructor() {
     super('aprender-guitarra');
@@ -17,6 +19,7 @@ export class AppDb extends Dexie {
       attempts: '++id, songId, date',
       recordings: '++id, attemptId, date',
     });
+    this.version(2).stores({ diagTrials: '++id, sessionId, category, timestamp' });
   }
 }
 

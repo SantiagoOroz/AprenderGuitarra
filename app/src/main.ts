@@ -13,6 +13,7 @@ import { TunerBar } from './ui/tunerBar';
 import { mountDiagnostics } from './ui/diagnostics';
 import { mountNoteTest } from './ui/noteTest';
 import { mountChordTest } from './ui/chordTest';
+import { mountVerification } from './ui/verification';
 import { mountCalibration } from './ui/calibration';
 import { mountResults } from './ui/results';
 import { mountSettingsPanel } from './ui/settingsPanel';
@@ -65,6 +66,7 @@ onSettingsChange((s) => {
 mountDiagnostics(byId('tab-diagnostico'), app);
 mountNoteTest(byId('tab-notas'), app);
 mountChordTest(byId('tab-acordes'), app);
+mountVerification(byId('tab-verificacion'), app);
 mountCalibration(byId('tab-calibracion'), app);
 const results = mountResults(byId('tab-resultados'));
 mountSettingsPanel(byId('view-ajustes'), app);
