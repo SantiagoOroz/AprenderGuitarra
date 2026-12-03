@@ -1,6 +1,6 @@
 import { difficultyPill, el, type AppContext, type ViewHandle } from '../shared';
 import { parseCifra } from '../../library/cifra';
-import { easyVersion, songDifficulty, type Difficulty } from '../../library/difficulty';
+import { easyDiffers, easyVersion, songDifficulty, type Difficulty } from '../../library/difficulty';
 import type { SongFileRole, SongRecord, StemKind } from '../../core/contracts';
 import {
   deleteSong,
@@ -33,14 +33,18 @@ interface BuiltinLevel {
   original: Difficulty;
   capo: number;
   tuningName: string;
+  /** False when the easy version is the same sheet as the original. */
+  hasEasy: boolean;
 }
 const builtinLevels = new Map<string, BuiltinLevel>();
 function builtinLevel(b: BuiltinCifra): BuiltinLevel {
   let out = builtinLevels.get(b.id);
   if (!out) {
     const original = parseCifra(b.text, { title: b.title, artist: b.artist });
+    const easy = easyVersion(original);
     out = {
-      easy: easyVersion(original).difficulty,
+      easy: easy.difficulty,
+      hasEasy: easyDiffers(original, easy),
       original: songDifficulty(original),
       capo: original.capo,
       tuningName: original.tuningName,
@@ -64,15 +68,12 @@ function sortBuiltins(list: readonly BuiltinCifra[]): BuiltinCifra[] {
   });
 }
 
-/** "Muy fácil · original: Difícil" as pills. */
+/** "Muy fácil · original: Difícil" as pills; capo and tuning only when the song needs them. */
 function builtinDifficultyNode(b: BuiltinCifra): HTMLElement {
-  const { original, capo, tuningName } = builtinLevel(b);
-  const nodes: (HTMLElement | string)[] = [
-    difficultyPill(shownBuiltinEasy(b)),
-    el('span', { className: 'muted small', text: ' · original: ' }),
-    difficultyPill(original),
-    el('span', { className: capo > 0 ? 'capo-tag' : 'muted small', text: capo > 0 ? ` ${capoLabel(capo)}` : ' · Sin capo' }),
-  ];
+  const { original, capo, tuningName, hasEasy } = builtinLevel(b);
+  const nodes: (HTMLElement | string)[] = [difficultyPill(shownBuiltinEasy(b))];
+  if (hasEasy) nodes.push(el('span', { className: 'muted small', text: ' · original: ' }), difficultyPill(original));
+  if (capo > 0) nodes.push(el('span', { className: 'capo-tag', text: ` ${capoLabel(capo)}` }));
   if (tuningName !== 'Estándar') nodes.push(el('span', { className: 'capo-tag', text: ` ${tuningName}` }));
   return el('span', { className: 'builtin-diff' }, nodes);
 }
@@ -321,7 +322,7 @@ export function mountLibrary(root: HTMLElement, app: AppContext): ViewHandle {
       if (data) {
         const key = difficultyKey(song);
         levelNode = el('div', { className: 'song-level' }, [difficultyPill(withManualRating(key, data.difficulty))]);
-        if (data.version === 'original') {
+        if (data.version === 'original' && data.hasEasy) {
           levelNode.append(el('span', { className: 'muted small', text: ` fácil: ${data.easyDifficulty.rating}/10` }));
         }
       }
@@ -835,7 +836,7 @@ export function mountLibrary(root: HTMLElement, app: AppContext): ViewHandle {
   }
 
   const header = el('div', { className: 'library-head' }, [
-    el('h2', { text: 'Biblioteca' }),
+    el('h2', { text: 'Canciones' }),
     el('p', {
       className: 'small muted',
       text: 'Formatos: tablaturas (.gp, .gpx, .gp5, .musicxml, .mid, .alphatex…), audio (.mp3, .wav, .ogg, .flac, .m4a…) y tiempos de pulso (beats.json). Los archivos se guardan solo en este navegador.',

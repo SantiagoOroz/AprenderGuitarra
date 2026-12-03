@@ -305,6 +305,14 @@ function remapLine(raw: string, map: Record<string, string>): { raw: string; cha
 }
 
 /** Easy version: no tab, chords mapped by the plan, capo added. */
+/**
+ * True when the easy version really differs from the original: it drops tab/lead parts,
+ * swaps a chord or moves the capo. Otherwise both are the same sheet and only one is shown.
+ */
+export function easyDiffers(original: ParsedCifra, easy: EasyVersion): boolean {
+  return original.hasTabs || easy.changes.length > 0 || easy.parsed.capo !== original.capo;
+}
+
 export function easyVersion(parsed: ParsedCifra): EasyVersion {
   const plan = easiestPlan(parsed.chordNames);
   const allChanges: { from: string; to: string }[] = [];

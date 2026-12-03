@@ -16,6 +16,10 @@ export interface AppContext {
   startMic(): Promise<MicCapture | null>;
   /** Switches to a top-level view. */
   navigate(view: ViewName, params?: NavParams): void;
+  /** Leaves Práctica for the screen it was opened from. */
+  back(): void;
+  /** Name of that screen, for the "← Volver" button. */
+  backLabel(): string;
 }
 
 /** What a top-level view returns from its mount function. */

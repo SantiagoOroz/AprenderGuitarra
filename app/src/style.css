@@ -726,3 +726,6 @@ details.folder > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
   .route { aspect-ratio: auto; display: flex; flex-direction: column; }
   .route-art, .route-node, .route-label, .route-hop { display: none; }
 }
+
+.pr-back { background: none; border: none; padding: 0; margin-bottom: 6px; color: var(--muted, #667); font-weight: 600; cursor: pointer; }
+.pr-back:hover { color: inherit; text-decoration: underline; }

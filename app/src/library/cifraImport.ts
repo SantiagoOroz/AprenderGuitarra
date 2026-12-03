@@ -8,7 +8,7 @@
 import type { CifraInfo, SongFile, SongRecord } from '../core/contracts';
 import { getSong, listSongs, newSongRecord, saveSong } from '../db';
 import { cifraToAlphaTex, parseCifra, type ParsedCifra } from './cifra';
-import { easyVersion, songDifficulty, type Difficulty, type EasyVersion } from './difficulty';
+import { easyDiffers, easyVersion, songDifficulty, type Difficulty, type EasyVersion } from './difficulty';
 
 export interface CifraImportInput {
   raw: string;
@@ -139,6 +139,8 @@ export interface CifraVersionData {
   easyDifficulty: Difficulty;
   /** Difficulty of the original version. */
   originalDifficulty: Difficulty;
+  /** False when the easy version is the same as the original (nothing to simplify). */
+  hasEasy: boolean;
 }
 
 /** Parses a stored chord sheet once and works out both versions and their difficulty. */
@@ -160,6 +162,7 @@ export function cifraVersionData(info: CifraInfo): CifraVersionData {
     difficulty: version === 'original' ? originalDifficulty : easy.difficulty,
     easyDifficulty: easy.difficulty,
     originalDifficulty,
+    hasEasy: easyDiffers(original, easy),
   };
 }
 

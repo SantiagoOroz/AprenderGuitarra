@@ -293,9 +293,9 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   // ---------------------------------------------------------------- DOM
   const emptyBox = el('div', { className: 'panel pr-empty' }, [
     el('h2', { text: 'Práctica' }),
-    el('p', { text: 'Todavía no has elegido nada para practicar. Abre una canción de la Biblioteca.', className: 'muted' }),
+    el('p', { text: 'Todavía no has elegido nada para practicar. Elige una canción en Canciones.', className: 'muted' }),
   ]);
-  emptyBox.append(button('Ir a la Biblioteca', () => app.navigate('biblioteca'), 'primary'));
+  emptyBox.append(button('Ir a Canciones', () => app.navigate('biblioteca'), 'primary'));
 
   const main = el('div', { className: 'pr-main' });
   main.hidden = true;
@@ -309,7 +309,9 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   const cifraSheet = el('details', { className: 'pr-cifra-sheet' });
   cifraBanner.hidden = true;
   cifraSheet.hidden = true;
-  const head = el('div', { className: 'pr-head' }, [titleEl, artistEl, cifraBanner, about, cifraSheet]);
+  const backBtn = el('button', { className: 'pr-back', attrs: { type: 'button' } });
+  backBtn.addEventListener('click', () => app.back());
+  const head = el('div', { className: 'pr-head' }, [backBtn, titleEl, artistEl, cifraBanner, about, cifraSheet]);
 
   const noticeEl = el('p', { className: 'pr-notice', attrs: { role: 'status' } });
   const errorEl = el('p', { className: 'error', attrs: { role: 'alert' } });
@@ -498,7 +500,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     ]),
     el('p', {
       className: 'muted small',
-      text: 'Esta canción no tiene tablatura: sin ella no se puede verificar lo que tocas. Añade una tab en la Biblioteca para practicar con corrección.',
+      text: 'Esta canción no tiene tablatura: sin ella no se puede verificar lo que tocas. Añade una tab en Canciones para practicar con corrección.',
     }),
   ]);
   aoPanel.hidden = true;
@@ -765,7 +767,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     main.hidden = true;
     emptyBox.hidden = false;
     const p = emptyBox.querySelector('p');
-    if (p) p.textContent = message ?? 'Todavía no has elegido nada para practicar. Abre una canción de la Biblioteca.';
+    if (p) p.textContent = message ?? 'Todavía no has elegido nada para practicar. Elige una canción en Canciones.';
   }
 
   /** Switches the chord sheet between the easy and the original version, then reloads the song. */
@@ -801,7 +803,10 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     );
     select.value = data.version;
     select.addEventListener('change', () => void changeCifraVersion(rec.id, select.value === 'original' ? 'original' : 'facil'));
-    cifraBanner.append(el('p', { className: 'pr-cifra-version' }, [el('label', {}, [el('span', { text: 'Versión: ' }), select])]));
+    // Only when the easy version really differs; otherwise there is just one sheet.
+    if (data.hasEasy) {
+      cifraBanner.append(el('p', { className: 'pr-cifra-version' }, [el('label', {}, [el('span', { text: 'Versión: ' }), select])]));
+    }
 
     const dKey = difficultyKey(rec);
     const shownDifficulty = withManualRating(dKey, data.difficulty);
@@ -843,10 +848,12 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       );
     }
 
-    const parts = [shown.capo > 0 ? capoLabel(shown.capo) : 'Sin capo'];
+    // No capo and standard tuning are the default: only mention them when the song differs.
+    const parts: string[] = [];
+    if (shown.capo > 0) parts.push(capoLabel(shown.capo));
     if (info.key) parts.push(`Tono: ${info.key}`);
-    parts.push(`Afinación: ${info.tuningName}`);
-    cifraBanner.append(el('p', { className: 'pr-cifra-line', text: parts.join(' · ') }));
+    if (info.tuningName !== 'Estándar') parts.push(`Afinación: ${info.tuningName}`);
+    if (parts.length > 0) cifraBanner.append(el('p', { className: 'pr-cifra-line', text: parts.join(' · ') }));
 
     const steps = tuningInstructions(info.tuning);
     if (steps.length > 0) {
@@ -2557,6 +2564,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   return {
     onShow(params: NavParams): void {
       active = true;
+      backBtn.textContent = `← Volver a ${app.backLabel()}`;
       if (params.alphaTex) {
         void loadExercise(params);
         return;

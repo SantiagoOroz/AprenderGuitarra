@@ -45,12 +45,29 @@ let floorTracker: RunningFloor | null = null;
 const micWaiters: ((m: MicCapture) => void)[] = [];
 
 const views = new Map<ViewName, ViewHandle>();
+const VIEW_LABELS: Record<ViewName, string> = {
+  hoy: 'Hoy',
+  biblioteca: 'Canciones',
+  practica: 'Práctica',
+  calentamiento: 'Calentamiento',
+  entrenadores: 'Entrenadores',
+  progreso: 'Progreso',
+  laboratorio: 'Micrófono',
+  ajustes: 'Ajustes',
+};
 let currentView: ViewName | null = null;
+let backTarget: ViewName = 'biblioteca';
 
 const app: AppContext = {
   pitch,
   startMic,
   navigate,
+  back() {
+    navigate(backTarget);
+  },
+  backLabel() {
+    return VIEW_LABELS[backTarget];
+  },
   whenMic(cb) {
     if (mic) cb(mic);
     else micWaiters.push(cb);
@@ -104,7 +121,7 @@ byId('hop-dock-mascot').append(dockHop.node);
 const dockSay = byId('hop-say');
 const DOCK: Record<ViewName, [string, HopMood]> = {
   hoy: ['¡Hola! Sigue la ruta: un saltito cada vez.', 'joy'],
-  biblioteca: ['Arrastra aquí tus tabs, audios o carpetas. También puedo traer canciones de Cifra Club.', 'idle'],
+  biblioteca: ['Elige una canción y pulsa Practicar. También puedo traer canciones de Cifra Club.', 'idle'],
   practica: ['Elige un modo y te escucho. Con la pista, usa auriculares.', 'idle'],
   calentamiento: ['Unos minutos de calentamiento y los dedos responden mejor.', 'idle'],
   entrenadores: ['Metrónomo, cambios de acordes, notas o ritmo: elige uno.', 'idle'],
@@ -114,15 +131,23 @@ const DOCK: Record<ViewName, [string, HopMood]> = {
 };
 
 const viewButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-view]'));
+const viewSections = Array.from(document.querySelectorAll<HTMLElement>('main > section.view'));
+/** Práctica has no menu entry: it opens from Canciones (or Calentamiento/Progreso) and lights that entry. */
+let navOwner: ViewName = 'hoy';
 function navigate(view: ViewName, params: NavParams = {}): void {
   if (currentView && currentView !== view) views.get(currentView)?.onHide?.();
+  if (view === 'practica') {
+    if (currentView && currentView !== 'practica') backTarget = currentView === 'hoy' ? 'biblioteca' : currentView;
+    navOwner = backTarget;
+  } else {
+    navOwner = view;
+  }
   currentView = view;
   for (const b of viewButtons) {
-    const active = b.dataset.view === view;
-    if (active) b.setAttribute('aria-current', 'page');
+    if (b.dataset.view === navOwner) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
-    byId(`view-${b.dataset.view}`).hidden = !active;
   }
+  for (const sec of viewSections) sec.hidden = sec.id !== `view-${view}`;
   const [say, mood] = DOCK[view];
   dockSay.textContent = say;
   dockHop.set(mood);

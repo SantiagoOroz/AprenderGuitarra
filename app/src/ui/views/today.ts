@@ -116,9 +116,9 @@ export function mountToday(root: HTMLElement, app: AppContext): ViewHandle {
           }
         : {
             title: 'Tu canción',
-            detail: 'agrega una en la Biblioteca',
+            detail: 'agrega una en Canciones',
             done: false,
-            say: 'Todavía no hay canciones. Arrastra una tab o un audio a la Biblioteca, o agrega una de Cifra Club.',
+            say: 'Todavía no hay canciones. Arrastra una tab o un audio a Canciones, o agrega una de Cifra Club.',
             go: go('biblioteca'),
           },
     ];
@@ -258,7 +258,7 @@ export function mountToday(root: HTMLElement, app: AppContext): ViewHandle {
       .slice(0, 3);
     const grid = el('div', { className: 'songs' });
     if (recent.length === 0) {
-      const add = el('button', { className: 'primary', text: 'Ir a la Biblioteca', attrs: { type: 'button' } });
+      const add = el('button', { className: 'primary', text: 'Ir a Canciones', attrs: { type: 'button' } });
       add.addEventListener('click', go('biblioteca'));
       grid.append(el('div', { className: 'song-card empty' }, [el('p', { text: 'Aún no hay canciones.' }), add]));
     }
