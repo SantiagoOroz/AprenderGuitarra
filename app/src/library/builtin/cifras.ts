@@ -2,7 +2,7 @@
  * Songs that ship with the app, so there is always something to practise even without
  * internet or when importing from Cifra Club fails. Taken from the user's Cifra Club
  * favourites (2026-12-02) plus very basic songs for beginners ("Para empezar"): key, capo,
- * tuning, chord progression per section and the main riffs. No lyrics. The text uses the same format as Cifra Club, so it goes through the
+ * tuning, chord progression per section and the main riffs. Lyrics only where noted. The text uses the same format as Cifra Club, so it goes through the
  * same parser (src/library/cifra.ts) as an imported song.
  */
 
@@ -33,42 +33,66 @@ D  A  G  A
 [Primera Parte]
 D  A  G  A
 D  A  G  A
-D  A  G  A
-D  A  G  A
-D  A  G  A
-D  Em  G  A
+D                                   A                                   G                                   A
+Esta vez es en serio                                                    No estoy mintiendo                  Algo se prende fuego
+D                                   A                                   G                                   A
+Se que mucha veces dije                                                 Que el lobo venia pero esta vez     El lobo esta aca
+D                                   A                                   G                                   A
+Se prende fuego                     Mi pelo mi piano                    Mis discos                          La ropa y el perro
+D                                   Em                                  G                                   A
+Puede ser que otra vez              No sea cierto pero                  Siento como el fuego                Me quema por dentro
 
 [Segunda Parte]
 D  A  G  A
 D  A  G  A
-D  A  G  A
-D  A  G  A
-D  A  G  A
-D  Em  G  A
+D                                   A                                   G                                   A
+Esta vez es en serio                                                    No estoy mintiendo                  Algo se prende fuego
+D                                   A                                   G                                   A
+Se que mucha veces dije                                                 Que el lobo venia pero esta vez     El lobo esta aca
+D                                   A                                   G                                   A
+Se prende fuego                     Mi pelo mi piano                    Mis discos                          La ropa y el perro
+D                                   Em                                  G                                   A
+Puede ser que otra vez              No sea cierto pero                  Siento como el fuego                Me quema por dentro
 D  A  G  A
 D  A  G  A
 
 [Puente]
-Bm  Em  G  A
-F#m  F#m  G  A
+Bm                                  Em                                  G                                   A
+Dame un balde de agua                                                   O de arena                          Pásame el matafuegos
+F#m                                 F#m                                 G                                   A
+El incendio esta cerca                                                  Y no voy a quemarme                 Sin antes pelear
 
 [Tercera Parte]
-D  A  G  A
-D  Em  G  A
-D  A  G  A
-D  A  G  A
+D                                   A                                   G                                   A
+Se prende fuego                     Mi pelo mi piano                    Mis discos                          La ropa y el perro
+D                                   Em                                  G                                   A
+Puede ser que otra vez              No sea cierto pero                  Siento como el fuego                Me quema por dentro
+D                                   A                                   G                                   A
+Fuego Fuego Fuego                   Fuego                               Fuego                               Fuego
+D                                   A                                   G                                   A
+Fuego Fuego Fuego                   Fuego                               Fuego                               Fuego
 
 [Estribillo]
-D  A  G  A
-D  A  G  A
-D  A  G  A
-D  A  G  A
-D  A  G  A
-D  A  G  A
-D  A  G  A
-D  A  G  A
-D  A  G  A
-D  A  G  A
+D                                   A                                   G                                   A
+Estamos Enfermos                                                        Fuego                               Fuego
+D                                   A                                   G                                   A
+Estamos Enfermos                                                        Fuego                               Fuego
+D                                   A                                   G                                   A
+Fuego Fuego Fuego                   Fuego                               Fuego                               Fuego
+D                                   A                                   G                                   A
+Fuego Fuego Fuego                   Fuego                               Fuego                               Fuego
+D                                   A                                   G                                   A
+Estamos Enfermos                                                        Perdonennos                         Perdonennos
+D                                   A                                   G                                   A
+Estamos Enfermos                                                        Perdonennos                         Perdonennos
+D                                   A                                   G                                   A
+Fuego Fuego Fuego                   Fuego                               Fuego                               Fuego
+D                                   A                                   G                                   A
+Fuego Fuego Fuego                   Fuego                               Fuego                               Fuego
+D                                   A                                   G                                   A
+Estamos Enfermos                                                        Fuego                               Fuego
+D                                   A                                   G                                   A
+Estamos Enfermos                                                        Fuego                               Fuego
 
 [Final]
 D  A  D
