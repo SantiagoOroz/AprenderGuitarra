@@ -44,6 +44,7 @@ import {
 } from '../../practice/expected';
 import { LiveMatcher } from '../../practice/matcher';
 import { barStats, computeScore, gradeLabel } from '../../practice/scoring';
+import { cifraTempo } from '../../library/builtin/tempos';
 import { SpeedTrainer } from '../../practice/speedTrainer';
 import { barHeat, worstSections, type BarHeat } from '../../practice/heatmap';
 import { songProfile } from '../../practice/profile';
@@ -61,7 +62,7 @@ const MODE_LABELS: Record<Mode, string> = {
   play: 'Tocar con la pista',
   wait: 'Espera la nota',
   speed: 'Entrenador de velocidad',
-  listen: 'Solo escuchar',
+  listen: 'Escuchar y seguir',
 };
 
 const STEM_LABELS: Record<StemSourceKind, string> = {
@@ -346,7 +347,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   stage.modeSlot.append(modeSelect);
 
   // transport details (the play screen has the main controls)
-  const speedRange = rangeInput(25, 150, 5, 100, 'Velocidad');
+  const speedRange = rangeInput(25, 200, 5, 100, 'Velocidad');
   const speedLabel = el('span', { className: 'pr-val', text: '100 %' });
   const semiRange = rangeInput(-6, 6, 1, 0, 'Semitonos');
   const semiLabel = el('span', { className: 'pr-val', text: '0' });
@@ -700,7 +701,9 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     if (rec.cifra) {
       const tex = rec.files.find((f) => f.role === 'tab' && /\.(atex|alphatex)$/i.test(f.name));
       const text = tex ? await tex.blob.text().catch(() => '') : '';
-      if (!text.includes(CIFRA_TEX_MARK)) {
+      const wantTempo = cifraTempo(rec.cifra.builtinId);
+      const haveTempo = Number(/\\tempo (\d+)/.exec(text)?.[1] ?? 0);
+      if (!text.includes(CIFRA_TEX_MARK) || haveTempo !== wantTempo) {
         try {
           await setCifraVersion(id, rec.cifra.version ?? 'facil');
           rec = (await getSong(id)) ?? rec;
@@ -879,6 +882,12 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     );
   }
 
+  /** Chord sheets open listening by default (synthesised, in time with the ribbon); the choice is remembered. */
+  function lastChordMode(): Mode {
+    const v = localStorage.getItem('tabbithop.modoCifra');
+    return v === 'wait' || v === 'play' || v === 'listen' ? v : 'listen';
+  }
+
   async function startContent(c: Content, token: number, params: NavParams): Promise<void> {
     teardown();
     content = c;
@@ -906,7 +915,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       : params.mode === 'wait' || params.mode === 'speed'
         ? params.mode
         : chordDefault
-          ? 'wait'
+          ? lastChordMode()
           : 'play';
     modeSelect.value = mode;
     for (const o of Array.from(modeSelect.options)) o.disabled = !hasTab && o.value !== 'listen';
@@ -1481,7 +1490,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   // ---------------------------------------------------------------- speed / pitch
 
   function setSpeed(frac: number): void {
-    speed = clamp(frac, 0.25, 1.5);
+    speed = clamp(frac, 0.25, 2);
     speedRange.value = String(Math.round(speed * 100));
     speedLabel.textContent = `${Math.round(speed * 100)} %`;
     stage.setSpeed(speed);
@@ -1560,6 +1569,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   modeSelect.addEventListener('change', () => {
     stopAll(false);
     mode = modeSelect.value as Mode;
+    if (song?.cifra && (mode === 'wait' || mode === 'play' || mode === 'listen')) localStorage.setItem('tabbithop.modoCifra', mode);
     trainer = null;
     overlay.clearMarks();
     overlay.showCurrent(null);
@@ -1586,7 +1596,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       mode === 'wait'
         ? 'Pulsa «Empezar»: el cursor se queda en cada nota hasta que la toques.'
         : mode === 'listen'
-          ? 'Solo escuchar: no se usa el micrófono.'
+          ? 'Escuchar y seguir: suena el acompañamiento al compás de la cinta (sin micrófono).'
           : '',
     );
   }

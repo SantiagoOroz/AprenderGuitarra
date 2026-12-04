@@ -8,6 +8,7 @@
 import type { CifraInfo, SongFile, SongRecord } from '../core/contracts';
 import { getSong, listSongs, newSongRecord, saveSong } from '../db';
 import { cifraToAlphaTex, parseCifra, type ParsedCifra } from './cifra';
+import { cifraTempo } from './builtin/tempos';
 import { easyDiffers, easyVersion, songDifficulty, type Difficulty, type EasyVersion } from './difficulty';
 
 export interface CifraImportInput {
@@ -65,7 +66,7 @@ export async function importCifra(input: CifraImportInput): Promise<number> {
     ? existing0.cifra?.version ?? 'facil'
     : input.version ?? 'facil';
   const tabParsed = version === 'facil' ? easyVersion(parsed).parsed : parsed;
-  const alphaTex = cifraToAlphaTex(tabParsed);
+  const alphaTex = cifraToAlphaTex(tabParsed, { tempo: cifraTempo(input.builtinId ?? existing0?.cifra?.builtinId) });
 
   const tabFile: SongFile = {
     role: 'tab',
@@ -120,7 +121,7 @@ export async function setCifraVersion(songId: number, version: 'facil' | 'origin
   const tabFile: SongFile = {
     role: 'tab',
     name: `${safeFileName(title)}.atex`,
-    blob: new Blob([cifraToAlphaTex(tab)], { type: 'text/plain' }),
+    blob: new Blob([cifraToAlphaTex(tab, { tempo: cifraTempo(rec.cifra.builtinId) })], { type: 'text/plain' }),
   };
   const others = rec.files.filter((f) => !(f.role === 'tab' && /\.(atex|alphatex)$/i.test(f.name)));
   await saveSong({ ...rec, files: [tabFile, ...others], cifra: { ...rec.cifra, version } });

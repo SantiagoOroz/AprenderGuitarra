@@ -153,6 +153,7 @@ function navigate(view: ViewName, params: NavParams = {}): void {
   const [say, mood] = DOCK[view];
   dockSay.textContent = say;
   dockHop.set(mood);
+  window.scrollTo(0, 0);
   views.get(view)?.onShow?.(params);
 }
 for (const b of viewButtons) b.addEventListener('click', () => navigate(b.dataset.view as ViewName));

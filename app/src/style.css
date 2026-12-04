@@ -865,7 +865,7 @@ body.focus-practice main.container { max-width: none; padding: 0; }
 .tc-play:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 var(--tang-d) !important; }
 .tc-ib { height: 44px; }
 .tc-ib.on { background: var(--navy); border-color: var(--navy); color: #fff; box-shadow: 0 3px 0 #0F1730 !important; }
-.tc-prog { --f: 0%; position: relative; flex: 1; min-width: 140px; max-width: 560px; height: 28px; cursor: pointer; touch-action: none; border-radius: 8px; }
+.tc-prog { user-select: none; -webkit-user-select: none; -webkit-user-drag: none; --f: 0%; position: relative; flex: 1; min-width: 140px; max-width: 560px; height: 28px; cursor: pointer; touch-action: none; border-radius: 8px; }
 .tc-prog:focus-visible { outline: 2px solid var(--tang-d); outline-offset: 2px; }
 .tc-prog .track { position: absolute; left: 0; right: 0; top: 50%; height: 12px; transform: translateY(-50%); border-radius: 6px; background: var(--border); overflow: hidden; }
 .tc-prog .fill { position: absolute; left: 0; top: 0; bottom: 0; width: var(--f); background: var(--tang); }
@@ -881,6 +881,10 @@ body.focus-practice main.container { max-width: none; padding: 0; }
 .tc.no-lyrics .tc-lyr, .tc.no-lyrics .tc-rib .ly { display: none; }
 .tc-rib .ly { font-family: var(--font-body); font-weight: 600; fill: var(--muted); }
 .tc-rib .ly.now { font-weight: 800; fill: var(--navy); }
+.tc-speed { display: flex; align-items: center; gap: 8px; background: #fff; border: 2px solid var(--border); border-radius: 14px; padding: 6px 10px; }
+.tc-speedlbl { font-size: 0.78rem; font-weight: 700; color: var(--muted); }
+.tc-speed input[type=range] { width: 120px; accent-color: var(--tang); }
+.tc-speedval { border: 0; background: var(--navy); color: #fff; font-weight: 800; border-radius: 10px; padding: 6px 10px; min-width: 56px; cursor: pointer; }
 .tc-seg { display: flex; gap: 4px; background: #fff; border: 2px solid var(--border); border-radius: 14px; padding: 3px; }
 .tc-seg button { border: 0; background: none; padding: 8px 12px; border-radius: 10px; font-weight: 700; color: var(--muted); }
 .tc-seg button.on { background: var(--navy); color: #fff; }

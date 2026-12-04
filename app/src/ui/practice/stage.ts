@@ -70,7 +70,6 @@ function saveStageOptions(o: StageOptions): void {
   }
 }
 
-const SPEEDS = [0.5, 0.75, 1];
 /** Timing rule: ±RULE_MS across, the green zone is ±GOOD_MS. */
 const RULE_MS = 120;
 const ARROW: Record<'D' | 'U', string> = { D: '↓', U: '↑' };
@@ -379,6 +378,8 @@ export class PlayStage {
   private readonly playBtn: HTMLButtonElement;
   private readonly repeatBtn: HTMLButtonElement;
   private readonly speedSeg: HTMLElement;
+  private readonly speedRange: HTMLInputElement;
+  private readonly speedVal: HTMLElement;
   private readonly cnt: HTMLElement;
   private readonly optEls: { tg: HTMLButtonElement[]; vol: HTMLInputElement; sub: HTMLInputElement; countIn: HTMLInputElement };
 
@@ -499,15 +500,15 @@ export class PlayStage {
       el('b', { className: 'knob' }),
     ]);
     this.wireProgress();
-    this.speedSeg = el(
-      'div',
-      { className: 'tc-seg', attrs: { role: 'group', 'aria-label': 'Velocidad' } },
-      SPEEDS.map((v) => {
-        const b = button(`${Math.round(v * 100)}%`, '', `Velocidad ${Math.round(v * 100)} %`, () => h.speed(v));
-        b.dataset.v = String(v);
-        return b;
-      }),
-    );
+    this.speedRange = el('input', { attrs: { type: 'range', min: '25', max: '200', step: '5', value: '100', 'aria-label': 'Velocidad' } });
+    this.speedVal = el('button', { className: 'tc-speedval', text: '100%', attrs: { type: 'button', title: 'Volver al 100 %' } });
+    this.speedRange.addEventListener('input', () => h.speed(Number(this.speedRange.value) / 100));
+    this.speedVal.addEventListener('click', () => h.speed(1));
+    this.speedSeg = el('div', { className: 'tc-speed', attrs: { role: 'group', 'aria-label': 'Velocidad' } }, [
+      el('span', { className: 'tc-speedlbl', text: 'Velocidad' }),
+      this.speedRange,
+      this.speedVal,
+    ]);
     const foot = el('footer', { className: 'tc-foot' }, [
       button('⏮', 'tc-ib', 'Volver al principio', () => h.restart()),
       this.playBtn,
@@ -544,15 +545,28 @@ export class PlayStage {
       const f = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
       return f * (this.model?.totalTicks ?? 0);
     };
+    // Live scrubbing: the position follows the pointer (throttled) and is final on release.
+    let lastSeek = 0;
     p.addEventListener('pointerdown', (e) => {
       if (!this.model || e.button !== 0) return;
+      e.preventDefault(); // no native drag / text selection (shows the 🚫 cursor)
       this.dragging = true;
       p.setPointerCapture(e.pointerId);
       p.classList.add('drag');
-      this.showFill(tickAt(e.clientX));
+      const t = tickAt(e.clientX);
+      this.showFill(t);
+      lastSeek = performance.now();
+      this.h.seekTick(t);
     });
     p.addEventListener('pointermove', (e) => {
-      if (this.dragging) this.showFill(tickAt(e.clientX));
+      if (!this.dragging) return;
+      const t = tickAt(e.clientX);
+      this.showFill(t);
+      const now = performance.now();
+      if (now - lastSeek >= 70) {
+        lastSeek = now;
+        this.h.seekTick(t);
+      }
     });
     const end = (e: PointerEvent, seek: boolean): void => {
       if (!this.dragging) return;
@@ -562,6 +576,7 @@ export class PlayStage {
     };
     p.addEventListener('pointerup', (e) => end(e, true));
     p.addEventListener('pointercancel', (e) => end(e, false));
+    p.addEventListener('dragstart', (e) => e.preventDefault());
     p.addEventListener('keydown', (e) => {
       const m = this.model;
       if (!m || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home')) return;
@@ -767,9 +782,8 @@ export class PlayStage {
   }
 
   setSpeed(v: number): void {
-    for (const b of Array.from(this.speedSeg.children) as HTMLElement[]) {
-      b.classList.toggle('on', Math.abs(Number(b.dataset.v) - v) < 1e-6);
-    }
+    this.speedRange.value = String(Math.round(v * 100));
+    this.speedVal.textContent = `${Math.round(v * 100)}%`;
   }
 
   setLoop(range: { from: number; to: number } | null): void {
