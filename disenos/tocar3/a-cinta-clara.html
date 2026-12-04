@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A · Cinta clara — Tocar (ronda 3)</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--navy:#1E2A4A;--tang:#FF7A2F;--tang-d:#C24A0C;--bg:#FFF7EC;--line:#F0E2CE;--muted:#5C6683}
+html,body{height:100%}
+body{font:14px Inter,system-ui,sans-serif;color:var(--navy);background:var(--bg);display:grid;grid-template-rows:auto auto auto 1fr auto;overflow:hidden}
+header{display:flex;align-items:center;gap:16px;padding:16px 30px 8px}
+.back{border:2px solid var(--line);background:#fff;border-radius:14px;padding:8px 14px;font-weight:700;cursor:pointer;color:var(--navy);box-shadow:0 3px 0 var(--line)}
+h1{font:800 22px 'Bricolage Grotesque';letter-spacing:-.03em}.sub{color:var(--muted);font-size:13px}
+.opts{margin-left:auto}
+.strip{display:grid;grid-template-columns:150px 1fr 190px;gap:26px;align-items:center;padding:6px 40px 4px}
+.now small,.nx small{display:block;color:var(--muted);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:11px}
+.now .c{font:800 74px/1 'Bricolage Grotesque';letter-spacing:-.05em}.no-chords .now .c,.no-chords .nx b{visibility:hidden}
+.nx{text-align:right}.nx b{font:800 34px 'Bricolage Grotesque';opacity:.45;letter-spacing:-.04em}
+.nx .bdots{justify-content:flex-end;margin-top:10px}
+.rulerow{padding:6px 40px 24px}.rulerow .rule{max-width:520px;margin:0 auto}
+.wrap{position:relative;align-self:center}#rib{display:block;width:100%;height:360px}
+.fl,.fr2{position:absolute;top:0;bottom:0;width:130px;pointer-events:none}.fl{left:0;background:linear-gradient(90deg,var(--bg),transparent)}.fr2{right:0;background:linear-gradient(270deg,var(--bg),transparent)}
+footer{padding:4px 30px 20px;display:flex;align-items:center;gap:18px;justify-content:center}
+.play{width:60px;height:60px;border-radius:20px;border:0;background:var(--tang);color:var(--navy);font-size:23px;cursor:pointer;box-shadow:0 5px 0 var(--tang-d)}.play:active{transform:translateY(3px);box-shadow:0 2px 0 var(--tang-d)}
+.ib{height:44px;padding:0 14px;border-radius:14px;border:2px solid var(--line);background:#fff;font-weight:700;cursor:pointer;color:var(--navy);box-shadow:0 3px 0 var(--line)}
+.seg{display:flex;gap:4px;background:#fff;border:2px solid var(--line);border-radius:14px;padding:3px}.seg button{border:0;background:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer;color:var(--muted)}.seg button.on{background:var(--navy);color:#fff}
+.rail{display:flex;gap:4px;flex:1;max-width:480px}.rail i{flex:1;height:12px;border-radius:6px;background:var(--line);cursor:pointer}.rail i.p{background:var(--navy);opacity:.35}.rail i.now{background:var(--tang)}
+</style></head>
+<body>
+<header><button class="back">◂ Canciones</button><div><h1 id="t"></h1><div class="sub" id="a"></div></div><div id="opts"></div></header>
+<div class="strip">
+  <div class="now"><small>Ahora</small><div class="c" id="chord">A</div></div>
+  <div id="pat"></div>
+  <div class="nx"><small>Luego</small><b id="nx">D</b><div id="bd"></div></div>
+</div>
+<div class="rulerow"><div id="rule"></div></div>
+<div class="wrap"><svg id="rib"></svg><div class="fl"></div><div class="fr2"></div></div>
+<footer><button class="ib" id="restart">⏮</button><button class="play" id="play">❚❚</button><button class="ib">⟲ Repetir</button><div class="rail" id="rail"></div><div class="seg" id="speed"><button>50%</button><button>75%</button><button class="on">100%</button></div></footer>
+<div id="cnt"></div>
+<script src="comun.js"></script><script src="motor.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+$('t').textContent=SONG.title;$('a').textContent=SONG.artist+' · '+SONG.bpm+' bpm';
+optionsBar($('opts'));patternRow($('pat'));beatDots($('bd'));countIn($('cnt'));
+const upd=timingRule($('rule'));Fb.on(upd);
+ribbon($('rib'),{PPB:165,Y0:100,RG:40,bw:60,labelY:48,arrowY:74,finger:'badge',arrows:true});
+$('rail').innerHTML=SONG.bars.map((_,i)=>`<i data-i="${i}"></i>`).join('');$('rail').onclick=e=>{if(e.target.dataset.i)Clock.seekBar(+e.target.dataset.i)};
+$('play').onclick=()=>{$('play').textContent=Clock.toggle()?'❚❚':'▶'};$('restart').onclick=()=>Clock.restart();
+[...$('speed').children].forEach((b,i)=>b.onclick=()=>{Clock.setSpeed([.5,.75,1][i]);[...$('speed').children].forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+let lb=-1;Clock.on(s=>{if(s.bar!==lb){lb=s.bar;$('chord').textContent=SONG.bars[s.bar].c;$('nx').textContent=SONG.bars[(s.bar+1)%SONG.bars.length].c;[...$('rail').children].forEach((d,i)=>d.className=i<s.bar?'p':i===s.bar?'now':'')}});
+applyOpts();Clock.restart();
+</script></body></html>

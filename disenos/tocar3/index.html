@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tocar — ronda 3 (Cinta)</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font:15px/1.5 Inter,system-ui,sans-serif;background:#FFF7EC;color:#1E2A4A;padding:56px 40px 80px}
+main{max-width:1100px;margin:0 auto}
+h1{font:800 clamp(36px,5vw,56px)/1 'Bricolage Grotesque';letter-spacing:-.04em;margin-bottom:12px}
+.lead{color:#5C6683;max-width:70ch;margin-bottom:26px;font-size:17px}
+.list{display:flex;flex-direction:column;gap:14px;margin-bottom:30px}
+.list div{background:#fff;border:2px solid #F0E2CE;border-radius:18px;padding:14px 18px}.list b{display:block;margin-bottom:2px}.list span{color:#5C6683;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px}
+a.c{display:flex;flex-direction:column;text-decoration:none;color:inherit;background:#fff;border:2px solid #F0E2CE;border-radius:24px;overflow:hidden;transition:.2s}
+a.c:hover{transform:translateY(-4px);box-shadow:0 22px 40px -26px rgba(30,42,74,.5);border-color:#FF7A2F}
+.pv{height:150px;display:flex;align-items:center;justify-content:center}
+.blk{display:inline-flex;flex-direction:column;border:3px solid #1E2A4A;border-radius:16px;background:#fff;font:800 20px 'Bricolage Grotesque';padding:4px 16px;gap:0;text-align:center;line-height:1.5}
+.b{padding:18px 20px 22px}.b i{font:700 11px Inter;font-style:normal;letter-spacing:.16em;text-transform:uppercase;color:#C24A0C}
+.b h2{font:800 24px 'Bricolage Grotesque';letter-spacing:-.02em;margin:2px 0 6px}.b p{color:#5C6683;font-size:14px}.b ul{margin:10px 0 0;padding-left:18px;font-size:13.5px}
+.note{margin-top:30px;background:#fff;border:2px solid #F0E2CE;border-radius:20px;padding:20px 24px;color:#5C6683}.note b{color:#1E2A4A}
+</style></head><body><main>
+<h1>Cinta, ronda final</h1>
+<p class="lead">Sin mástil. Los rasgueos ahora son <b>un solo bloque</b> por golpe (una sola evaluación, un solo color). El metrónomo viene <b>activado</b> para que lo veas: puedes apagarlo y encender cada ayuda desde los botones de arriba a la derecha.</p>
+<div class="list">
+ <div><b>Acordes · Dedos · ♩ Metrónomo</b><span>Tres interruptores en la parte de arriba de cada pantalla. "Acordes" oculta el nombre del acorde, "Dedos" oculta la marca del dedo.</span></div>
+ <div><b>Dedo sin pelear con el feedback</b><span>El feedback pinta todo el bloque (verde, ámbar, rojo). Por eso el dedo nunca usa esos colores ni el relleno: A lo pone como numerito en un círculo fuera del bloque, B como una rayita de color a la izquierda de cada número, C como un número pequeño dentro, en gris.</span></div>
+ <div><b>Metrónomo activado</b><span>Suena el clic (más agudo en el 1) y se ve el pulso: líneas de tiempo con 1 2 3 4 en la tab, la cuenta de casillas del rasgueo, puntos de pulso y un péndulo. Al empezar hay cuenta de entrada 1-2-3-4. Opcionales: corcheas y volumen.</span></div>
+</div>
+<div class="grid">
+ <a class="c" href="a-cinta-clara.html"><div class="pv" style="background:#FFE6D1"><span class="blk" style="background:#3CCB8F;color:#fff">0<br>2<br>2<br>2</span></div><div class="b"><i>A</i><h2>Cinta clara</h2><p>La Cinta de antes, ordenada: acorde y rasgueo fijos arriba, regla de ritmo, tab grande.</p><ul><li>Dedo: numerito en círculo fuera del bloque</li><li>Rasgueo fijo con la cuenta 1 y 2 y…</li></ul></div></a>
+ <a class="c" href="b-cinta-oscura.html"><div class="pv" style="background:#3A2418"><span class="blk" style="background:#FFB020;color:#3A2418">0<br>2<br>3<br>2</span></div><div class="b"><i>B</i><h2>Cinta oscura</h2><p>Al estilo de Tab + mástil pero sin mástil: la tab arriba y el rasguero fijo abajo, con péndulo.</p><ul><li>Dedo: rayita de color en el borde izquierdo</li><li>Leyenda de dedos visible</li></ul></div></a>
+ <a class="c" href="c-cinta-grande.html"><div class="pv" style="background:#1B2759"><span class="blk" style="background:#E5483E;color:#fff">0<br>2<br>2<br>1</span></div><div class="b"><i>C</i><h2>Cinta grande</h2><p>El acorde y el rasgueo ocupan la mitad de arriba, muy grandes, y la tab queda abajo.</p><ul><li>Dedo: número pequeño dentro del bloque</li><li>Para leer de lejos</li></ul></div></a>
+</div>
+<div class="note"><b>Pruébalo así:</b> deja que cuente 1-2-3-4, mira cómo se pinta cada bloque, y apaga el metrónomo con ♩ para comparar cuánto ayuda. Dime con cuál te quedas.</div>
+</main></body></html>
