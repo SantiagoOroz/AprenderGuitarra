@@ -8,6 +8,9 @@
  */
 import * as alphaTab from '@coderline/alphatab';
 import { hopElement } from '../brand';
+import { PlayStage, type ResultKind, type StageOptions } from '../practice/stage';
+import { SongClock } from '../practice/songClock';
+import { buildRibbonModel, type RibbonModel } from '../../practice/ribbonModel';
 import { difficultyPill, el, type AppContext, type ViewHandle } from '../shared';
 import { cifraVersionData, setCifraVersion, type CifraVersionData } from '../../library/cifraImport';
 import type {
@@ -24,7 +27,7 @@ import { perfMsToCtx } from '../../core/clock';
 import { capoLabel, isChordToken, tuningInstructions } from '../../library/cifra';
 import { difficultyKey, getManualRating, setManualRating, withManualRating } from '../../library/difficultyOverride';
 import { addAttempt, addRecording, db, getSong, listAttempts, newSongRecord, setAttemptRecording, touchSong } from '../../db';
-import { Metronome, type FollowPosition, type GridBeat } from '../../audio/metronome';
+import { Metronome, type Accent, type FollowPosition, type GridBeat } from '../../audio/metronome';
 import { StemPlayer, type StemSource, type StemSourceKind } from '../../audio/stemPlayer';
 import { TakeRecorder, playBlob } from '../../audio/recorder';
 import { estimateBeatsFromBuffer } from '../../dsp/tempo';
@@ -35,6 +38,7 @@ import {
   buildTempoMap,
   extractEvents,
   masterBarStartTicks,
+  msToTick,
   tickToMs,
   type TempoMap,
 } from '../../practice/expected';
@@ -76,7 +80,6 @@ const MIDI_MESSAGE =
 /** Pass results are final this long after the last event was due (matcher window + tail). */
 const PASS_FLUSH_MS = 720;
 const ON_TIME_MS = 40;
-const METER_RANGE_MS = 150;
 const MIN_SAVED_RESULTS = 4;
 const SETTLE_MS = 200;
 
@@ -271,7 +274,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
 
   let metro: Metronome | null = null;
   let metroCtx: AudioContext | null = null;
-  let metroOn = false;
+  let playEnabled = false;
 
   const listener = new MicListener(app);
   let pass: Pass | null = null;
@@ -300,8 +303,26 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   const main = el('div', { className: 'pr-main' });
   main.hidden = true;
 
-  const titleEl = el('h2');
-  const artistEl = el('p', { className: 'muted' });
+  // The play screen (disenos/tocar3/a-cinta-clara.html).
+  const stage = new PlayStage({
+    back: () => app.back(),
+    play: () => void onPlayClick(),
+    restart: () => restartFromTop(),
+    repeat: () => toggleRepeatBar(),
+    seekBar: (bar) => seekToBar(bar),
+    speed: (v) => {
+      if (mode === 'speed' && trainer) trainer = null;
+      setSpeed(v);
+    },
+    options: (o) => onStageOptions(o),
+  });
+  let stageOpts = stage.options;
+  const clock = new SongClock();
+  let ribbon: RibbonModel | null = null;
+  let frameId: number | null = null;
+  /** alphaTab plays its own count-in bar (synth): its clicks drive the big numbers. */
+  let synthCountIn = false;
+
   const aboutBody = el('div', { className: 'pr-about-body' });
   const about = el('details', { className: 'pr-about' }, [el('summary', { text: 'Sobre esta canción' }), aboutBody]);
   // Chord sheet songs (Cifra Club): capo, key and tuning, and the sheet itself.
@@ -309,20 +330,21 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   const cifraSheet = el('details', { className: 'pr-cifra-sheet' });
   cifraBanner.hidden = true;
   cifraSheet.hidden = true;
-  const backBtn = el('button', { className: 'pr-back', attrs: { type: 'button' } });
-  backBtn.addEventListener('click', () => app.back());
-  const head = el('div', { className: 'pr-head' }, [backBtn, titleEl, artistEl, cifraBanner, about, cifraSheet]);
+  const head = el('div', { className: 'pr-head' }, [cifraBanner, about, cifraSheet]);
 
   const noticeEl = el('p', { className: 'pr-notice', attrs: { role: 'status' } });
   const errorEl = el('p', { className: 'error', attrs: { role: 'alert' } });
   noticeEl.hidden = true;
   errorEl.hidden = true;
 
-  // transport
-  const playBtn = button('▶ Reproducir', () => void onPlayClick(), 'primary');
-  playBtn.title = 'Barra espaciadora';
-  const stopBtn = button('■ Detener', () => stopAll(true));
-  const posEl = el('span', { className: 'muted pr-pos', text: '' });
+  const modeSelect = selectEl(
+    (Object.keys(MODE_LABELS) as Mode[]).map((m) => [m, MODE_LABELS[m]]),
+    'play',
+    'Modo de práctica',
+  );
+  stage.modeSlot.append(modeSelect);
+
+  // transport details (the play screen has the main controls)
   const speedRange = rangeInput(25, 150, 5, 100, 'Velocidad');
   const speedLabel = el('span', { className: 'pr-val', text: '100 %' });
   const semiRange = rangeInput(-6, 6, 1, 0, 'Semitonos');
@@ -340,12 +362,6 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   );
   const sourceField = field('Pista', sourceSelect);
   const muteSynth = checkbox('Silenciar mi guitarra en el sintetizador', false);
-  const modeSelect = selectEl(
-    (Object.keys(MODE_LABELS) as Mode[]).map((m) => [m, MODE_LABELS[m]]),
-    'play',
-    'Modo de práctica',
-  );
-  const countInCheck = checkbox('Cuenta previa', true, 'Un compás de clics antes de empezar');
   const recordCheck = checkbox('Grabar mis intentos', true);
 
   // loop
@@ -359,40 +375,20 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   const trField = field('Empezar al', el('span', { className: 'pr-inline' }, [trStart, el('span', { text: '%' })]));
   const trInfo = el('p', { className: 'pr-trainer-info muted' });
 
-  // metronome
-  const metroCheck = checkbox('Metrónomo', false);
-  const metroVol = rangeInput(0, 100, 5, 70, 'Volumen del metrónomo');
-  const metroSub = selectEl(
-    [
-      ['1', 'Negras'],
-      ['2', 'Corcheas'],
-      ['3', 'Tresillos'],
-      ['4', 'Semicorcheas'],
-    ],
-    '1',
-    'Subdivisión',
-  );
-
   const toolbar = el('div', { className: 'pr-toolbar panel' }, [
-    el('div', { className: 'pr-row' }, [playBtn, stopBtn, posEl]),
+    el('h3', { text: 'Más opciones' }),
     el('div', { className: 'pr-row' }, [
-      field('Velocidad', el('span', { className: 'pr-inline' }, [speedRange, speedLabel])),
+      field('Velocidad exacta', el('span', { className: 'pr-inline' }, [speedRange, speedLabel])),
       semiField,
     ]),
     el('div', { className: 'pr-row' }, [trackField, sourceField, muteSynth.label]),
-    el('div', { className: 'pr-row' }, [
-      field('Modo', modeSelect),
-      trField,
-      countInCheck.label,
-      recordCheck.label,
-    ]),
+    el('div', { className: 'pr-row' }, [trField, recordCheck.label]),
     el('div', { className: 'pr-row' }, [
       loopCheck.label,
       field('Compases desde', fromInput),
       field('hasta', toInput),
       button('Quitar bucle', () => clearLoop()),
     ]),
-    el('div', { className: 'pr-row' }, [metroCheck.label, field('Volumen', metroVol), field('Subdivisión', metroSub)]),
     trInfo,
   ]);
 
@@ -441,41 +437,23 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   ]);
   syncPanel.hidden = true;
 
-  // live feedback
-  const meterDot = el('div', { className: 'pr-meter-dot' });
-  const meter = el('div', { className: 'pr-meter', attrs: { 'aria-hidden': 'true' } }, [
-    el('div', { className: 'pr-meter-zone' }),
-    el('div', { className: 'pr-meter-center' }),
-    meterDot,
-  ]);
-  const meterText = el('span', { className: 'pr-meter-text muted', text: '' });
-  const liveBox = el('div', { className: 'panel pr-live' }, [
-    el('div', { className: 'pr-meter-row' }, [
-      el('span', { className: 'small muted', text: 'Adelantado ◀' }),
-      meter,
-      el('span', { className: 'small muted', text: '▶ Atrasado' }),
-      meterText,
-    ]),
-  ]);
-  const feedbackEl = el('p', { className: 'feedback', text: 'Elige un modo y pulsa reproducir: te escucho.' });
-  const coachHop = hopElement('idle', 76, 'Hop, la mascota');
+  // live feedback: Hop's progress in "Espera la nota" and microphone hints, on the play screen
   const hopFill = el('i');
   const hopRunner = hopElement('idle', 28);
   hopRunner.node.classList.add('hop-runner');
   const hopCount = el('span', { className: 'hop-count' });
   const hopTrack = el('div', { className: 'hop-track' }, [el('div', { className: 'hop-bar' }, [hopFill, hopRunner.node]), hopCount]);
   hopTrack.hidden = true;
-  const coach = el('div', { className: 'coach' }, [coachHop.node, el('div', { className: 'say coach-say' }, [feedbackEl])]);
   const micNotice = el('p', { className: 'pr-notice' });
   micNotice.hidden = true;
-  liveBox.append(hopTrack, coach, micNotice);
-  liveBox.hidden = true;
+  stage.statusSlot.append(noticeEl, errorEl, micNotice, hopTrack);
 
-  // tab area
+  // full tab (alphaTab renders it; it also drives the synthesizer)
   const wrap = el('div', { className: 'pr-tabwrap' });
   const overlayLayer = el('div', { className: 'pr-overlay' });
   wrap.append(overlayLayer);
   const overlay = new TabOverlay(overlayLayer, wrap);
+  const sheetPanel = el('div', { className: 'panel pr-sheet' }, [el('h3', { text: 'Partitura completa' }), wrap]);
 
   // audio-only panel
   const aoSlider = rangeInput(0, 1000, 1, 0, 'Posición');
@@ -504,12 +482,13 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     }),
   ]);
   aoPanel.hidden = true;
+  stage.altSlot.append(aoPanel);
 
   // results & weak spots
   const resultBox = el('div', { className: 'panel pr-result' });
   resultBox.hidden = true;
   const historyList = el('ul', { className: 'pr-history' });
-  const heatCheck = checkbox('Mapa de errores', false, 'Colorea los compases según tus fallos recientes');
+  const heatCheck = checkbox('Mapa de errores', false, 'Marca en rojo, en la barra de compases y en la partitura, los compases donde más fallas');
   const weakBody = el('div', { className: 'pr-weak-body' });
   const weakPanel = el('div', { className: 'panel pr-weak' }, [
     el('h3', { text: 'Tus puntos débiles' }),
@@ -518,8 +497,9 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   ]);
 
   const side = el('div', { className: 'pr-side' }, [resultBox, historyList, weakPanel]);
+  const moreBox = el('div', { className: 'pr-more' }, [side, head, toolbar, mixer, syncPanel, sheetPanel]);
 
-  main.append(head, noticeEl, errorEl, toolbar, mixer, syncPanel, liveBox, wrap, aoPanel, side);
+  main.append(stage.root, moreBox);
   root.append(emptyBox, main);
 
   // ---------------------------------------------------------------- messages
@@ -535,9 +515,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   }
 
   function setFeedback(text: string, kind: '' | 'good' | 'bad' = ''): void {
-    feedbackEl.textContent = text;
-    feedbackEl.className = `feedback ${kind}`.trim();
-    coachHop.set(kind === 'good' ? 'joy' : kind === 'bad' ? 'hmm' : 'idle');
+    stage.setFeedback(text, kind);
   }
 
   /** Hop's progress through the notes in "Espera la nota": one hop per note. */
@@ -922,9 +900,10 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
 
     emptyBox.hidden = true;
     main.hidden = false;
-    titleEl.textContent = c.title || 'Sin título';
-    artistEl.textContent = c.artist;
-    artistEl.hidden = !c.artist;
+    stage.setSong(c.title || 'Sin título', c.artist);
+    stage.setModel(null);
+    ribbon = null;
+    clock.stop(0);
     renderCifra(c.isExercise ? null : c.song);
     aboutBody.replaceChildren(el('p', { className: 'muted', text: 'Cargando…' }));
     sourceField.hidden = !(hasTab && hasAudio);
@@ -932,9 +911,8 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     wrap.hidden = !hasTab;
     aoPanel.hidden = hasTab;
     trackField.hidden = !hasTab;
-    liveBox.hidden = !hasTab;
+    sheetPanel.hidden = !hasTab;
     heatCheck.label.hidden = !hasTab;
-    countInCheck.label.hidden = !hasTab;
     recordCheck.label.hidden = !hasTab;
     syncPanel.hidden = !(hasTab && hasAudio);
     syncPanel.open = false;
@@ -945,7 +923,8 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       return;
     }
     setNotice(c.tabMessage ?? 'Cargando…');
-    playBtn.disabled = true;
+    playEnabled = false;
+    updatePlayButton();
 
     try {
       if (hasAudio) await prepareAudio(token);
@@ -994,7 +973,8 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   async function buildPlayback(token: number): Promise<void> {
     disposePlayback();
     ready = false;
-    playBtn.disabled = true;
+    playEnabled = false;
+    updatePlayButton();
     if (audioMode() && decoded) {
       const sp = await StemPlayer.create();
       if (token !== loadToken) {
@@ -1061,6 +1041,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
         enablePlayer: true,
         playerMode: ext ? alphaTab.PlayerMode.EnabledExternalMedia : alphaTab.PlayerMode.EnabledSynthesizer,
         scrollElement: wrap,
+        scrollMode: alphaTab.ScrollMode.Off,
         ...(ext ? {} : { soundFont: new URL('./soundfont/sonivox.sf2', base).href }),
       },
     };
@@ -1110,6 +1091,14 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     });
     a.beatMouseDown.on((beat) => {
       if (api === a) onBeatClick(beat);
+    });
+    // Count-in clicks played by the synthesizer: they drive the big 1-2-3-4.
+    a.midiEventsPlayedFilter = [alphaTab.midi.MidiEventType.AlphaTabMetronome];
+    a.midiEventsPlayed.on((e) => {
+      if (api !== a || !synthCountIn) return;
+      for (const ev of e.events) {
+        if (ev instanceof alphaTab.midi.AlphaTabMetronomeEvent) stage.showCount(ev.metronomeNumerator + 1);
+      }
     });
     a.error.on((e) => {
       if (api === a) setError(`Error de alphaTab: ${errText(e)}`);
@@ -1181,15 +1170,16 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   }
 
   function onReady(): void {
-    if (ready && !playBtn.disabled) return;
+    if (ready && playEnabled) return;
     ready = true;
-    playBtn.disabled = false;
+    playEnabled = true;
     if (api) {
       try {
         api.playbackSpeed = speed;
         applySynthTranspose();
         applyMuteSynth();
         applyLoop();
+        applyMetronome();
       } catch {
         // The player may not accept it yet; it is applied again on play.
       }
@@ -1218,6 +1208,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       for (const b of voice.beats) beatById.set(b.id, b);
     }
     applySemitonesToEvents();
+    rebuildRibbon();
   }
 
   /** Pitch-shifted audio makes the player tune accordingly: the expected pitches shift too. */
@@ -1274,6 +1265,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   function updateOverlayRange(): void {
     const lp = loopActive() ? readLoop() : null;
     overlay.setRange(lp);
+    stage.setLoop(lp);
   }
 
   function applyLoop(): void {
@@ -1347,9 +1339,8 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   // ---------------------------------------------------------------- transport
 
   function updatePlayButton(): void {
-    const busy = playingNow() || waitRun !== null || countInCancel !== null;
-    playBtn.textContent = busy ? '⏸ Pausa' : mode === 'wait' ? '▶ Empezar' : '▶ Reproducir';
-    if (waitRun) playBtn.textContent = '■ Terminar';
+    const state = waitRun ? 'waiting' : playingNow() || countInCancel !== null ? 'playing' : 'stopped';
+    stage.setPlayState(state, playEnabled);
   }
 
   async function onPlayClick(): Promise<void> {
@@ -1370,6 +1361,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   }
 
   function pauseNow(): void {
+    endCountIn();
     if (hasTab) api?.pause();
     else stem?.pause();
     updatePlayButton();
@@ -1377,6 +1369,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
 
   function stopAll(userAction: boolean): void {
     countInCancel?.();
+    endCountIn();
     stopReview();
     if (waitRun) stopWait(true);
     if (hasTab) {
@@ -1416,14 +1409,16 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       await ensureListening();
       if (!active) return;
     }
-    if (verify && countInCheck.input.checked) {
+    // With the synthesizer alphaTab plays the count-in bar itself (in time with the song).
+    const countIn = stageOpts.countIn && hasTab;
+    if (countIn && audioMode()) {
       const ok = await runCountIn();
       if (!ok) return;
     }
-    doPlay();
+    doPlay(countIn && !audioMode());
   }
 
-  function doPlay(): void {
+  function doPlay(synthCount = false): void {
     try {
       if (hasTab) {
         if (api) {
@@ -1431,6 +1426,10 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
             api.playbackRange = null;
             api.isLooping = false;
           }
+          applyMetronome();
+          api.countInVolume = synthCount ? countInVolume() : 0;
+          synthCountIn = synthCount;
+          if (synthCount) setFeedback('Cuenta de entrada… prepárate.');
           api.play();
         }
       } else {
@@ -1444,7 +1443,19 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
 
   function onStateChanged(playing: boolean, stopped: boolean): void {
     updatePlayButton();
-    if (!playing) endPass(stopped ? 'stop' : 'pause');
+    // alphaTab reports "stopped" right when its count-in starts: the count-in only ends on
+    // pause/stop (pauseNow, stopAll) or when the song starts (onPosition).
+    if (!playing) {
+      clock.stop(anchor.songMs);
+      endPass(stopped ? 'stop' : 'pause');
+    }
+  }
+
+  function endCountIn(): void {
+    if (!synthCountIn) return;
+    synthCountIn = false;
+    stage.showCount(null);
+    if (mode !== 'wait') setFeedback('');
   }
 
   // ---------------------------------------------------------------- speed / pitch
@@ -1453,6 +1464,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     speed = clamp(frac, 0.25, 1.5);
     speedRange.value = String(Math.round(speed * 100));
     speedLabel.textContent = `${Math.round(speed * 100)} %`;
+    stage.setSpeed(speed);
     abortPass();
     if (api) {
       try {
@@ -1531,6 +1543,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     trainer = null;
     overlay.clearMarks();
     overlay.showCurrent(null);
+    stage.clearResults();
     updateModeUi();
     updatePlayButton();
   });
@@ -1539,11 +1552,10 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     const verifying = mode === 'play' || mode === 'speed';
     trField.hidden = mode !== 'speed';
     trInfo.hidden = mode !== 'speed';
-    countInCheck.label.hidden = !hasTab || !verifying;
     recordCheck.label.hidden = !hasTab || !verifying;
-    liveBox.hidden = !hasTab || mode === 'listen';
     muteSynth.label.hidden = !hasTab || audioMode();
-    meter.parentElement?.toggleAttribute('hidden', mode === 'wait');
+    stage.root.classList.toggle('mode-wait', mode === 'wait');
+    stage.setCurrent(null);
     if (mode === 'speed') {
       trInfo.textContent =
         'Elige un bucle (compases desde/hasta). Empiezo despacio y subo de 5 en 5 % cada vez que lo tocas limpio.';
@@ -1720,7 +1732,12 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     applySyncPoints(true);
   }
 
-  // ---------------------------------------------------------------- metronome
+  // ---------------------------------------------------------------- metronome & clock
+  //
+  // With the synthesizer, alphaTab plays the beat clicks and the count-in itself: they are
+  // rendered into the same sample stream as the music, so they can never drift from it.
+  // With the original audio (or for the eighth-note clicks) our Metronome follows the song
+  // through the smoothed SongClock, shifted by the output latency so it matches what is heard.
 
   function ensureMetroCtx(): AudioContext {
     if (stem) return stem.context;
@@ -1728,13 +1745,56 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     return metroCtx;
   }
 
+  /** True when alphaTab's synthesizer is the sound source (it clicks the beats itself). */
+  const synthClicks = (): boolean => hasTab && api !== null && !audioMode();
+
+  const countInVolume = (): number => clamp(stageOpts.vol + 0.3, 0.4, 1);
+
+  /** Output latency (ms) of the playback: what is heard lags what is rendered by this much. */
+  function outLatencyMs(): number {
+    const ctx = stem?.context ?? metroCtx;
+    const s = ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0;
+    return clamp(s * 1000, 0, 250);
+  }
+
+  /** Song ms being heard right now (the clock runs on rendered audio). */
+  function heardSongMs(now: number): number {
+    return clock.running ? clock.songMsAt(now - outLatencyMs()) : clock.songMsAt(now);
+  }
+
   function rebuildMetronome(): void {
     disposeMetronome();
     if (!stem && !hasTab) return;
     metro = new Metronome(ensureMetroCtx());
-    metro.volume = Number(metroVol.value) / 100;
-    metro.subdivision = Number(metroSub.value) as 1 | 2 | 3 | 4;
-    if (metroOn) startFollow();
+    applyMetronome();
+  }
+
+  function applyMetronome(): void {
+    const o = stageOpts;
+    const synth = synthClicks();
+    if (api) {
+      try {
+        api.metronomeVolume = o.met && synth ? o.vol : 0;
+      } catch {
+        // Applied again when the player is ready.
+      }
+    }
+    if (!metro) return;
+    metro.volume = o.vol;
+    if (!o.met || (synth && !o.sub)) {
+      metro.unfollow();
+      return;
+    }
+    metro.subdivision = o.sub ? 2 : 1;
+    // With the synthesizer the beats come from alphaTab: ours only adds the "and" clicks.
+    metro.accents = synth ? Array<Accent>(12).fill('off') : ['strong'];
+    startFollow();
+  }
+
+  function onStageOptions(o: StageOptions): void {
+    stageOpts = o;
+    void ensureMetroCtx().resume();
+    applyMetronome();
   }
 
   function currentGrid(): GridBeat[] {
@@ -1747,12 +1807,11 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     const ctx = metro ? (stem?.context ?? metroCtx) : null;
     if (!ctx) return null;
     const now = performance.now();
-    const playing = playingNow();
     return {
-      songMs: anchor.songMs + (now - anchor.perfMs) * speed,
+      songMs: heardSongMs(now),
       ctxTime: perfMsToCtx(ctx, now),
       rate: speed,
-      playing,
+      playing: playingNow() && clock.running,
     };
   }
 
@@ -1767,29 +1826,93 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     metro.follow(grid, followPosition);
   }
 
-  metroCheck.input.addEventListener('change', () => {
-    metroOn = metroCheck.input.checked;
-    if (!metro) rebuildMetronome();
-    if (!metro) return;
-    void ensureMetroCtx().resume();
-    if (metroOn) startFollow();
-    else metro.unfollow();
-  });
-  metroVol.addEventListener('input', () => {
-    if (metro) metro.volume = Number(metroVol.value) / 100;
-  });
-  metroSub.addEventListener('change', () => {
-    if (!metro) return;
-    metro.subdivision = Number(metroSub.value) as 1 | 2 | 3 | 4;
-    if (metroOn) startFollow();
-  });
+  // ---------------------------------------------------------------- play screen
+
+  /** Animation loop of the play screen. */
+  let shownTick = 0;
+  let waitTargetTick: number | null = null;
+  function startFrames(): void {
+    if (frameId !== null) return;
+    const step = (): void => {
+      frameId = requestAnimationFrame(step);
+      if (!ribbon || !tempoMap) return;
+      if (waitRun && waitTargetTick !== null) {
+        shownTick += (waitTargetTick - shownTick) * 0.18;
+        if (Math.abs(waitTargetTick - shownTick) < 2) shownTick = waitTargetTick;
+        stage.frame(shownTick, false);
+        return;
+      }
+      shownTick = msToTick(tempoMap, Math.max(0, heardSongMs(performance.now())));
+      stage.frame(shownTick, playingNow() && clock.running);
+    };
+    frameId = requestAnimationFrame(step);
+  }
+
+  function stopFrames(): void {
+    if (frameId !== null) cancelAnimationFrame(frameId);
+    frameId = null;
+  }
+
+  function rebuildRibbon(): void {
+    ribbon = null;
+    if (score && events.length > 0) {
+      try {
+        ribbon = buildRibbonModel(score, clamp(song?.trackIndex ?? 0, 0, score.tracks.length - 1), events, beatById);
+      } catch {
+        ribbon = null;
+      }
+    }
+    stage.setModel(ribbon);
+    updateOverlayRange();
+  }
+
+  function restartFromTop(): void {
+    stopAll(true);
+    stage.clearResults();
+    overlay.clearMarks();
+    clock.stop(tempoMap ? tickToMs(tempoMap, currentRange().startTick) : 0);
+  }
+
+  function toggleRepeatBar(): void {
+    if (!hasTab || !score) return;
+    if (loopActive()) {
+      clearLoop();
+      return;
+    }
+    const bar = barOfTick(waitRun && waitTargetTick !== null ? waitTargetTick : lastTick);
+    setLoopBars(bar, bar);
+  }
+
+  function seekToBar(bar: number): void {
+    if (!api || !score) return;
+    const run = waitRun;
+    if (run && !run.finished) {
+      const ev = events.find((e) => e.masterBarIndex >= bar && e.tick >= run.range.startTick - 1 && e.index <= run.toIdx);
+      if (!ev) return;
+      overlay.clearMarks();
+      stage.clearResults();
+      run.results = [];
+      run.fromIdx = ev.index;
+      run.matcher.reset(ev.index, run.toIdx);
+      showWaitCurrent(run);
+      return;
+    }
+    const lp = loopActive() ? readLoop() : null;
+    if (lp && (bar < lp.from || bar > lp.to)) clearLoop();
+    if (pass) endPass('seek');
+    try {
+      api.tickPosition = barTicks[bar] ?? 0;
+    } catch {
+      // Not ready yet.
+    }
+  }
 
   /** One bar of clicks (free mode) at the tempo of the range start, then resolves true. */
   function runCountIn(): Promise<boolean> {
     return new Promise((resolve) => {
       const ctx = ensureMetroCtx();
       const m = new Metronome(ctx);
-      m.volume = Math.max(0.5, Number(metroVol.value) / 100);
+      m.volume = countInVolume();
       let bpm = 100;
       let beats = 4;
       let beatMs = 600;
@@ -1814,12 +1937,14 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
         countInCancel = null;
         unsub();
         m.dispose();
+        stage.showCount(null);
         setFeedback('');
         updatePlayButton();
         resolve(ok);
       };
       const unsub = m.beat.on((b) => {
         if (b.beatIndex >= 0) finish(true);
+        else stage.showCount(b.barBeat + 1);
       });
       countInCancel = () => finish(false);
       setFeedback('Cuenta previa… prepárate.');
@@ -1831,10 +1956,11 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   // ---------------------------------------------------------------- audio-only player
 
   function onAudioPosition(ms: number): void {
-    anchor = { perfMs: performance.now(), songMs: ms };
+    const now = performance.now();
+    clock.report(ms, now, speed, stem?.isPlaying ?? false);
+    anchor = { perfMs: now, songMs: clock.running ? clock.songMsAt(now) : ms };
     aoSlider.value = String(Math.round(ms));
     aoTime.textContent = `${fmtTime(ms)} / ${fmtTime(stem?.backingTrackDuration ?? 0)}`;
-    posEl.textContent = fmtTime(ms);
   }
 
   function onAudioEnded(): void {
@@ -1870,7 +1996,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
         if (est.bpm > 0 && est.beats.length > 0) {
           persist({ bpm: Math.round(est.bpm), beats: est.beats });
           setNotice(`Tempo estimado: ${Math.round(est.bpm)} BPM.`);
-          if (metroOn) startFollow();
+          applyMetronome();
         } else {
           setNotice('No se pudieron detectar los pulsos de esta canción.');
         }
@@ -1886,11 +2012,18 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     const now = performance.now();
     const prev = lastTick;
     lastTick = tick;
-    if (tempoMap) anchor = { perfMs: now, songMs: tickToMs(tempoMap, tick) };
+    const playing = playingNow();
+    // alphaTab reports a seek when the count-in starts and when the song starts after it;
+    // the first regular position means the song itself is playing.
+    if (playing && synthCountIn && !isSeek) endCountIn();
+    if (tempoMap) {
+      const songMs = tickToMs(tempoMap, tick);
+      clock.report(songMs, now, speed, playing && !synthCountIn);
+      anchor = { perfMs: now, songMs: clock.running ? clock.songMsAt(now) : songMs };
+    }
     const bar = barOfTick(tick);
-    posEl.textContent = `Compás ${bar + 1}`;
     if (isSeek) barPointInput.value = String(bar + 1);
-    if (!playingNow() || suppressPasses) return;
+    if (!playing || suppressPasses || synthCountIn) return;
     const wantsPass = hasTab && (mode === 'play' || mode === 'speed') && listener.active && events.length > 0;
     if (!wantsPass) return;
     const r = currentRange();
@@ -1899,6 +2032,8 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       endPass(r.looped && nearEnd ? 'wrap' : 'seek');
     }
     if (!pass) startPass(tick, r);
+    // The smoothed clock keeps refining the timing reference of the running pass.
+    else if (pass.speed === speed && clock.running) pass.anchor = { ...anchor };
   }
 
   function expectedFor(p: { anchor: Anchor; speed: number }, ev: ExpectedEvent): number {
@@ -1947,8 +2082,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     pass = p;
     ensurePassTimer();
     overlay.clearMarks();
-    meterDot.style.left = '50%';
-    meterText.textContent = '';
+    stage.clearResults();
     setFeedback('Toca con la pista…');
 
     if (recordCheck.input.checked) {
@@ -1984,25 +2118,18 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     const beat = beatId2Beat(r.eventIndex);
     if (r.hit && r.offsetMs !== null) {
       const off = r.offsetMs;
-      updateMeter(off);
-      if (beat) {
-        overlay.mark(beat, Math.abs(off) <= ON_TIME_MS ? 'good' : 'warn', signedMs(off));
-      }
-    } else if (beat) {
-      overlay.mark(beat, 'bad', 'Fallada');
+      const kind: ResultKind = Math.abs(off) <= ON_TIME_MS ? 'good' : off < 0 ? 'early' : 'late';
+      stage.result(r.eventIndex, kind, off);
+      if (beat) overlay.mark(beat, kind === 'good' ? 'good' : 'warn', signedMs(off));
+    } else {
+      stage.result(r.eventIndex, 'wrong', null);
+      if (beat) overlay.mark(beat, 'bad', 'Fallada');
     }
   }
 
   function beatId2Beat(eventIndex: number): alphaTab.model.Beat | undefined {
     const ev = events[eventIndex];
     return ev ? beatById.get(ev.beatId) : undefined;
-  }
-
-  function updateMeter(off: number): void {
-    const pos = clamp(off / METER_RANGE_MS, -1, 1);
-    meterDot.style.left = `${50 + pos * 50}%`;
-    meterDot.classList.toggle('good', Math.abs(off) <= ON_TIME_MS);
-    meterText.textContent = signedMs(off);
   }
 
   function abortPass(): void {
@@ -2146,7 +2273,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     const stat = (label: string, value: string): HTMLElement =>
       el('div', {}, [el('strong', { text: value }), el('span', { className: 'label', text: label })]);
     resultBox.hidden = false;
-    coachHop.set(sc.total >= 85 ? 'joy' : sc.total < 60 ? 'hmm' : 'idle');
+    stage.setHopMood(sc.total >= 85 ? 'joy' : sc.total < 60 ? 'hmm' : 'idle');
     resultBox.replaceChildren(
       el('h3', { text: 'Resultado de la pasada' }),
       el('div', { className: 'pr-total' }, [
@@ -2172,7 +2299,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       `${new Date(rec.date).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })} · ${MODE_LABELS[(rec.mode === 'warmup' ? 'play' : rec.mode) as Mode] ?? rec.mode} · ${Math.round(rec.speed * 100)} % · ${sc.total} (${gradeLabel(sc.total)})`,
     );
     renderHistory();
-    setFeedback(`${gradeLabel(sc.total)}: ${sc.total} puntos`, sc.total >= 75 ? 'good' : '');
+    setFeedback(`${gradeLabel(sc.total)}: ${sc.total} puntos. Abajo tienes el detalle.`, sc.total >= 75 ? 'good' : '');
     if (take) {
       const hasStems = audioMode() && stem !== null;
       resultBox.append(
@@ -2348,6 +2475,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       return;
     }
     overlay.clearMarks();
+    stage.clearResults();
     const s = getSettings();
     const fromIdx = inRange[0].index;
     const toIdx = inRange[inRange.length - 1].index;
@@ -2375,13 +2503,18 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       run.results.push(res);
       const beat = beatId2Beat(res.eventIndex);
       if (beat) overlay.mark(beat, 'good', 'Bien');
+      stage.result(res.eventIndex, 'good', null);
       setTimeout(() => advanceWait(run), 0);
     });
     matcher.wrong.on((w) => {
       if (waitRun !== run) return;
       setFeedback(`Sonó: ${w.detected}. Inténtalo otra vez.`, 'bad');
       wrap.classList.add('pr-flash');
-      setTimeout(() => wrap.classList.remove('pr-flash'), 450);
+      stage.root.classList.add('flash');
+      setTimeout(() => {
+        wrap.classList.remove('pr-flash');
+        stage.root.classList.remove('flash');
+      }, 450);
     });
     updatePlayButton();
     showWaitCurrent(run);
@@ -2397,6 +2530,9 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     if (!ev) return;
     const beat = beatById.get(ev.beatId);
     overlay.showCurrent(beat ?? null);
+    stage.setCurrent(ev.index);
+    if (waitTargetTick === null) shownTick = ev.tick;
+    waitTargetTick = ev.tick;
     try {
       if (api && !playingNow()) api.tickPosition = ev.tick;
     } catch {
@@ -2418,6 +2554,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     const ev = events.find((e) => e.beatId === beat.id);
     if (!ev || ev.index < run.fromIdx || ev.index > run.toIdx) return;
     overlay.clearMarks();
+    stage.clearResults();
     run.results = [];
     run.fromIdx = ev.index;
     run.matcher.reset(ev.index, run.toIdx);
@@ -2434,6 +2571,8 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
 
   function cleanupWait(run: WaitRun): void {
     clearInterval(run.timer);
+    stage.setCurrent(null);
+    waitTargetTick = null;
     setHopProgress(0, null);
     listener.unregister(run.matcher);
     if (waitRun === run) waitRun = null;
@@ -2494,6 +2633,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     if (token !== loadToken) return;
     const heat: Map<number, BarHeat> = barHeat(attemptsCache);
     overlay.setHeat(heatOn ? heat : null, heatOn ? (bar) => setLoopBars(bar, bar) : null);
+    stage.setHeat(heatOn ? new Map([...heat].map(([bar, h]) => [bar, h.rate])) : null);
     weakPanel.hidden = false;
     weakBody.replaceChildren();
     const sections = worstSections(heat);
@@ -2528,7 +2668,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     updateModeUi();
     setLoopBars(from, to);
     updatePlayButton();
-    wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    stage.root.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   heatCheck.input.addEventListener('change', () => {
@@ -2564,7 +2704,8 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   return {
     onShow(params: NavParams): void {
       active = true;
-      backBtn.textContent = `← Volver a ${app.backLabel()}`;
+      stage.setBackLabel(app.backLabel());
+      startFrames();
       if (params.alphaTex) {
         void loadExercise(params);
         return;
@@ -2594,6 +2735,8 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     },
     onHide(): void {
       active = false;
+      stopFrames();
+      endCountIn();
       countInCancel?.();
       stopReview();
       if (waitRun) stopWait(true);

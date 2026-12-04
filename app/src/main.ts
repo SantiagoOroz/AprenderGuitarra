@@ -143,6 +143,8 @@ function navigate(view: ViewName, params: NavParams = {}): void {
     navOwner = view;
   }
   currentView = view;
+  // Práctica is a full-screen play screen: no side bar or tuner while playing.
+  document.body.classList.toggle('focus-practice', view === 'practica');
   for (const b of viewButtons) {
     if (b.dataset.view === navOwner) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
