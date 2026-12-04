@@ -19,6 +19,7 @@ import {
   type RibbonModel,
 } from '../../practice/ribbonModel';
 import { TICKS_PER_QUARTER } from '../../practice/expected';
+import { phraseIndexAt, phrasesFromMarks, syllableFill, type KPhrase } from '../../practice/karaoke';
 
 export interface StageOptions {
   /** Show chord names. */
@@ -384,8 +385,8 @@ export class PlayStage {
   private readonly progFill: HTMLElement;
   private readonly progLoop: HTMLElement;
   private readonly progHeat: HTMLElement;
-  private readonly lyrNow: HTMLElement;
-  private readonly lyrNext: HTMLElement;
+  private readonly lyrBox: HTMLElement;
+  private readonly lyrTrack: HTMLElement;
   private readonly listen: HTMLAnchorElement;
   private readonly playBtn: HTMLButtonElement;
   private readonly repeatBtn: HTMLButtonElement;
@@ -401,9 +402,18 @@ export class PlayStage {
   private lastBeat = -2;
   private lastChord = '\u0000';
   private lastNext = '\u0000';
-  private lastLyric = -2;
   private lastFill = -1;
   private lastTick = 0;
+  // karaoke line: every phrase side by side on one track that glides under a fixed centre
+  private kTiming: KPhrase[] | null = null;
+  private kPhrases: KPhrase[] = [];
+  private kLines: HTMLElement[] = [];
+  private kSyl: HTMLElement[][] = [];
+  private kFill: number[][] = [];
+  private kPts: { t: number; x: number; ease: boolean }[] = [];
+  private kIdx = -2;
+  private kMeasured = false;
+  private kWidth = 0;
   private dragging = false;
   private slotTicks = TICKS_PER_QUARTER;
   private slotEvents: (number | null)[] = [];
@@ -476,13 +486,13 @@ export class PlayStage {
     this.nextEl = el('b', { text: '' });
     this.pat = el('div', { className: 'tc-pat', attrs: { 'aria-label': 'Rasgueo del compás' } });
     this.dots = el('div', { className: 'tc-bdots', attrs: { 'aria-hidden': 'true' } });
-    this.lyrNow = el('b', {});
-    this.lyrNext = el('span', {});
+    this.lyrTrack = el('div', { className: 'tc-lyr-track' });
+    this.lyrBox = el('p', { className: 'tc-lyr', attrs: { 'aria-live': 'off' } }, [this.lyrTrack]);
     const strip = el('div', { className: 'tc-strip' }, [
       el('div', { className: 'tc-now' }, [el('small', { text: 'Ahora' }), this.chordEl]),
       this.pat,
       el('div', { className: 'tc-nx' }, [el('small', { text: 'Luego' }), this.nextEl, this.dots]),
-      el('p', { className: 'tc-lyr', attrs: { 'aria-live': 'off' } }, [this.lyrNow, this.lyrNext]),
+      this.lyrBox,
     ]);
 
     // timing rule and Hop's line
@@ -664,6 +674,116 @@ export class PlayStage {
     if (b) b.textContent = `◂ ${text}`;
   }
 
+  /** Syllable times of the sung words (from the cover); null: spread the words of the sheet. */
+  setLyricTiming(phrases: KPhrase[] | null): void {
+    this.kTiming = phrases;
+    if (this.model) {
+      this.buildLyrics();
+      this.frame(this.lastTick, false);
+    }
+  }
+
+  private buildLyrics(): void {
+    const m = this.model;
+    const phrases = !m ? [] : (this.kTiming ?? phrasesFromMarks(m.lyrics, m.totalTicks, TICKS_PER_QUARTER));
+    this.kPhrases = phrases;
+    this.kIdx = -2;
+    this.kMeasured = false;
+    this.kPts = [];
+    this.root.classList.toggle('no-lyrics', phrases.length === 0);
+    this.lyrTrack.replaceChildren();
+    this.kLines = [];
+    this.kSyl = [];
+    this.kFill = [];
+    for (const ph of phrases) {
+      const line = el('span', { className: 'kl' });
+      const sy: HTMLElement[] = [];
+      for (const s of ph.syl) {
+        const w = el('span', { className: 'kw', text: s.text });
+        w.style.setProperty('--p', '0');
+        line.appendChild(w);
+        sy.push(w);
+      }
+      this.lyrTrack.appendChild(line);
+      this.kLines.push(line);
+      this.kSyl.push(sy);
+      this.kFill.push(ph.syl.map(() => 0));
+    }
+  }
+
+  /** Where each syllable sits on the track, to glide the track to the sung point. */
+  private measureLyrics(): void {
+    if (this.kPhrases.length === 0 || !this.lyrBox.offsetParent) return;
+    this.kWidth = this.lyrBox.clientWidth;
+    const pts: { t: number; x: number; ease: boolean }[] = [];
+    const lead = TICKS_PER_QUARTER * 1.5;
+    this.kPhrases.forEach((ph, i) => {
+      const sy = this.kSyl[i];
+      ph.syl.forEach((s, k) => {
+        const left = sy[k].offsetLeft;
+        const right = left + sy[k].offsetWidth;
+        const last = pts[pts.length - 1];
+        if (k === 0 && last) {
+          // glide from the end of the previous phrase to the start of this one just before it
+          const from = Math.max(last.t, s.t0 - lead);
+          pts.push({ t: from, x: last.x, ease: false });
+          pts.push({ t: Math.max(from, s.t0), x: left, ease: true });
+        } else {
+          pts.push({ t: Math.max(last?.t ?? 0, s.t0), x: left, ease: false });
+        }
+        pts.push({ t: Math.max(pts[pts.length - 1].t, s.t1), x: right, ease: false });
+      });
+    });
+    this.kPts = pts;
+    this.kMeasured = true;
+  }
+
+  private lyricX(tick: number): number {
+    const p = this.kPts;
+    if (tick <= p[0].t) return p[0].x;
+    if (tick >= p[p.length - 1].t) return p[p.length - 1].x;
+    let lo = 0;
+    let hi = p.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (p[mid].t <= tick) lo = mid;
+      else hi = mid;
+    }
+    const a = p[lo];
+    const b = p[hi];
+    let u = b.t > a.t ? (tick - a.t) / (b.t - a.t) : 1;
+    if (b.ease) u = u * u * (3 - 2 * u);
+    return a.x + (b.x - a.x) * u;
+  }
+
+  private frameLyrics(tick: number): void {
+    const ph = this.kPhrases;
+    if (ph.length === 0) return;
+    if (!this.kMeasured || this.kWidth !== this.lyrBox.clientWidth) this.measureLyrics();
+    if (!this.kMeasured) return;
+    this.lyrTrack.style.transform = `translate3d(${(this.kWidth / 2 - this.lyricX(tick)).toFixed(1)}px,0,0)`;
+    const idx = phraseIndexAt(ph, tick, TICKS_PER_QUARTER * 2);
+    const changed = idx !== this.kIdx;
+    if (changed) {
+      this.kIdx = idx;
+      this.kLines.forEach((l, i) => l.setAttribute('class', i === idx ? 'kl now' : Math.abs(i - idx) === 1 ? 'kl near' : 'kl'));
+    }
+    // fill the syllables of the phrases around the current one (a seek or loop resets them)
+    const from = Math.max(0, idx - 1);
+    const to = Math.min(ph.length - 1, idx + 1);
+    for (let i = from; i <= to; i++) {
+      const sy = this.kSyl[i];
+      const fills = this.kFill[i];
+      ph[i].syl.forEach((s, k) => {
+        const f = syllableFill(s, tick);
+        if (Math.abs(f - fills[k]) > 0.004 || (f !== fills[k] && (f === 0 || f === 1))) {
+          fills[k] = f;
+          sy[k].style.setProperty('--p', f.toFixed(3));
+        }
+      });
+    }
+  }
+
   /** The tab to draw (null: no tab, the alt slot is shown instead). */
   setModel(model: RibbonModel | null): void {
     this.model = model;
@@ -673,9 +793,8 @@ export class PlayStage {
     this.lastBeat = -2;
     this.lastChord = '\u0000';
     this.lastNext = '\u0000';
-    this.lastLyric = -2;
     this.lastFill = -1;
-    this.root.classList.toggle('no-lyrics', !model?.lyrics.some((l) => l.text !== ''));
+    this.buildLyrics();
     this.ribbon.setModel(model);
     this.setLoop(this.loop);
     this.frame(model?.bars[0]?.startTick ?? 0, false);
@@ -697,13 +816,7 @@ export class PlayStage {
       this.lastBar = bi;
       this.buildPattern(bi);
     }
-    const li = lyricIndexAt(m.lyrics, tick);
-    if (li !== this.lastLyric) {
-      this.lastLyric = li;
-      this.lyrNow.textContent = li >= 0 ? m.lyrics[li].text : '';
-      const nx = m.lyrics.slice(li + 1).find((l) => l.text !== '');
-      this.lyrNext.textContent = nx ? nx.text : '';
-    }
+    this.frameLyrics(tick);
     const chord = this.opts.chords ? (chordNameAt(m.chords, tick) ?? '–') : '–';
     if (chord !== this.lastChord) {
       this.lastChord = chord;

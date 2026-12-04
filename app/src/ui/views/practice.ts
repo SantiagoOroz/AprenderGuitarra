@@ -13,6 +13,7 @@ import { SongClock } from '../practice/songClock';
 import { buildRibbonModel, type RibbonModel } from '../../practice/ribbonModel';
 import { difficultyPill, el, type AppContext, type ViewHandle } from '../shared';
 import { ensureBundledAudio } from '../../library/builtin/audio';
+import { timedLyrics } from '../../library/builtin/lyricTiming';
 import { BUILTIN_CIFRAS } from '../../library/builtin/cifras';
 import { cifraVersionData, importCifra, setCifraVersion, type CifraVersionData } from '../../library/cifraImport';
 import type {
@@ -2074,6 +2075,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
         ribbon = null;
       }
     }
+    stage.setLyricTiming(timedLyrics(song?.cifra?.builtinId));
     stage.setModel(ribbon);
     updateOverlayRange();
   }
