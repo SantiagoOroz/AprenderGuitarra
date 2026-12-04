@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>D · Cancionero — Tocar</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Caveat:wght@700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--navy:#1E2A4A;--tang:#FF7A2F;--tang-d:#C24A0C;--sun:#FFD166;--mint:#3CCB8F;--bad:#E5483E;--paper:#FBF3E2;--ink:#2A2118;--muted:#8A7B66;--line:#E8D9BD}
+html,body{height:100%}
+body{font:14px Inter,system-ui,sans-serif;color:var(--ink);background:#E9DCC2 radial-gradient(70% 60% at 50% 0,#F3E8CF,transparent);display:grid;grid-template-columns:1fr 330px;gap:26px;padding:26px 30px;overflow:hidden}
+.book{position:relative;background:var(--paper);border-radius:6px 22px 22px 6px;box-shadow:0 1px 0 #fff inset,0 30px 60px -30px rgba(60,40,10,.55),-10px 0 0 -4px #D8C6A2;padding:30px 60px 24px 80px;overflow:hidden;display:flex;flex-direction:column;
+  background-image:linear-gradient(90deg,rgba(0,0,0,.08),transparent 26px),repeating-linear-gradient(transparent 0 35px,rgba(180,150,100,.09) 35px 36px)}
+.book::before{content:"";position:absolute;left:46px;top:0;bottom:0;width:2px;background:rgba(229,72,62,.35)}
+.bhead{display:flex;align-items:baseline;gap:16px;border-bottom:2px solid var(--ink);padding-bottom:10px}
+.bhead h1{font:italic 500 40px/1 Fraunces,serif;letter-spacing:-.02em}
+.bhead span{color:var(--muted);font:italic 500 17px Fraunces,serif}
+.bhead .key{margin-left:auto;font:700 12px Inter;letter-spacing:.14em;text-transform:uppercase;color:var(--tang-d)}
+.lines{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;gap:6px;position:relative}
+.row{position:relative;display:grid;grid-template-columns:repeat(4,1fr);align-items:end;padding:10px 0 8px;border-bottom:1.5px dashed var(--line)}
+.row .tag{position:absolute;left:-62px;top:50%;transform:translateY(-50%) rotate(-90deg);transform-origin:center;font:700 11px Inter;letter-spacing:.2em;text-transform:uppercase;color:var(--tang-d);white-space:nowrap;width:70px;text-align:center}
+.cell{position:relative;padding:4px 10px 0;cursor:pointer;transition:opacity .3s}
+.cell .ch{font:700 46px/1 Caveat,cursive;color:var(--tang-d);display:block;height:46px;letter-spacing:.01em}
+.cell .ly{font:italic 500 25px/1.15 Fraunces,serif;color:var(--ink);display:block;margin-top:4px;min-height:30px}
+.cell.past{opacity:.45}
+.cell .mark{position:absolute;left:0;right:0;bottom:4px;height:30px;z-index:-1;pointer-events:none}
+.cell.now .mark{background:linear-gradient(90deg,rgba(255,209,102,.8) var(--p,0%),transparent var(--p,0%));border-radius:3px 12px 5px 14px;transform:rotate(-.6deg)}
+.cell.now .ch{animation:wob .5s ease-out}
+@keyframes wob{from{transform:scale(1.25) rotate(-4deg)}}
+.cell .res{position:absolute;right:8px;top:6px;width:12px;height:12px;border-radius:50%}
+.cell .res.good{background:var(--mint)}.cell .res.warn{background:var(--sun)}.cell .res.bad{background:var(--bad)}
+.cell .beat{position:absolute;left:10px;right:10px;bottom:-8px;display:flex;gap:6px}
+.cell .beat i{flex:1;height:5px;border-radius:3px;background:rgba(0,0,0,.08)}
+.cell.now .beat i.on{background:var(--tang)}
+.footnote{display:flex;justify-content:space-between;color:var(--muted);font:italic 500 14px Fraunces,serif;padding-top:10px}
+/* mesa */
+.desk{display:flex;flex-direction:column;gap:16px;min-height:0}
+.note{background:#FFF8A8;padding:16px 18px 18px;border-radius:3px 3px 14px 3px;transform:rotate(1.6deg);box-shadow:0 14px 20px -12px rgba(60,40,10,.5);font:700 22px/1.1 Caveat,cursive;position:relative}
+.note::before{content:"";position:absolute;top:-10px;left:50%;width:70px;height:22px;margin-left:-35px;background:rgba(255,255,255,.55);transform:rotate(-2deg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.note .hp{float:right;margin:-34px -8px 0 6px}
+.card{background:var(--paper);border-radius:16px;padding:16px;box-shadow:0 10px 24px -16px rgba(60,40,10,.5);border:1px solid var(--line)}
+.card h4{font:700 11px Inter;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.chords{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.chords div{text-align:center;border-radius:12px;padding:4px 0 2px;opacity:.5;transition:.2s;border:2px solid transparent}
+.chords div.on{opacity:1;background:#fff;border-color:var(--tang);transform:translateY(-3px)}
+.chords b{display:block;font:800 15px 'Bricolage Grotesque'}
+.controls{display:flex;align-items:center;gap:10px}
+.play{width:64px;height:64px;flex:none;border-radius:50%;border:0;background:var(--navy);color:var(--paper);font-size:22px;cursor:pointer;box-shadow:0 5px 0 #0c1426}
+.play:active{transform:translateY(3px);box-shadow:0 2px 0 #0c1426}
+.pill{display:flex;background:#fff;border:1.5px solid var(--line);border-radius:99px;padding:3px}
+.pill button{border:0;background:none;padding:7px 11px;border-radius:99px;font:700 13px Inter;cursor:pointer;color:var(--muted)}
+.pill button.on{background:var(--navy);color:#fff}
+.ib{border:1.5px solid var(--line);background:#fff;border-radius:12px;width:40px;height:40px;cursor:pointer;font-size:16px}
+.prog{height:8px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:12px}.prog i{display:block;height:100%;background:var(--tang)}
+.back{align-self:flex-start;border:0;background:none;font:700 14px Inter;cursor:pointer;color:var(--ink)}
+</style></head>
+<body>
+<section class="book">
+  <div class="bhead"><h1 id="t"></h1><span id="a"></span><span class="key" id="k"></span></div>
+  <div class="lines" id="lines"></div>
+  <div class="footnote"><span id="fl">Toca el compás que quieras para saltar ahí</span><span id="fr"></span></div>
+</section>
+<aside class="desk">
+  <button class="back">◂ Canciones</button>
+  <div class="note"><span class="hp" id="hop"></span><span id="note">¡Vamos!</span></div>
+  <div class="card"><h4>Los acordes de hoy</h4><div class="chords" id="chords"></div></div>
+  <div class="card">
+    <div class="controls"><button class="play" id="play">❚❚</button>
+      <div class="pill" id="speed"><button>50%</button><button>75%</button><button class="on">100%</button></div>
+      <button class="ib" id="restart" title="Desde el principio">⏮</button><button class="ib" title="Repetir">⟲</button></div>
+    <div class="prog"><i id="pf" style="width:0"></i></div>
+  </div>
+</aside>
+<script src="comun.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+$('t').textContent=SONG.title;$('a').textContent=SONG.artist;$('k').textContent=SONG.key+' · '+SONG.bpm+' bpm';
+$('hop').innerHTML=hop('joy',74);
+let html='';
+for(let r=0;r<SONG.bars.length/4;r++){
+  const sec=SONG.bars.slice(r*4,r*4+4).find(b=>b.sec);
+  html+=`<div class="row">${sec?`<span class="tag">${sec.sec}</span>`:''}`;
+  for(let c=0;c<4;c++){const i=r*4+c,b=SONG.bars[i];
+    html+=`<div class="cell" data-i="${i}" id="c${i}"><span class="mark"></span><span class="ch">${b.c}</span><span class="ly">${b.l}</span><span class="res"></span><span class="beat"><i></i><i></i><i></i><i></i></span></div>`}
+  html+='</div>';
+}
+$('lines').innerHTML=html;
+$('lines').onclick=e=>{const c=e.target.closest('.cell');if(c)Clock.seekBar(+c.dataset.i)};
+const uniq=[...new Set(SONG.bars.map(b=>b.c))];
+$('chords').innerHTML=uniq.map(c=>`<div data-c="${c}"><b>${c}</b>${diagram(c,{size:54})}</div>`).join('');
+$('play').onclick=()=>{$('play').textContent=Clock.toggle()?'❚❚':'▶'};
+$('restart').onclick=()=>Clock.restart();
+[...$('speed').children].forEach((b,i)=>b.onclick=()=>{Clock.setSpeed([.5,.75,1][i]);[...$('speed').children].forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+const notes=['¡Vamos!','Cambio a '+'{c}','Respira y sigue','¡Qué limpio!'];
+let lb=-1,lbt=-1;
+Clock.on(s=>{
+  if(s.bar!==lb){lb=s.bar;
+    SONG.bars.forEach((_,i)=>{const c=$('c'+i);c.className='cell'+(i<s.bar?' past':i===s.bar?' now':'');c.querySelector('.res').className='res'+(i<s.bar?' '+judgeOf(i):'')});
+    [...$('chords').children].forEach(d=>d.classList.toggle('on',d.dataset.c===SONG.bars[s.bar].c));
+    const nx=SONG.bars[(s.bar+1)%SONG.bars.length].c;
+    $('note').textContent=nx!==SONG.bars[s.bar].c?`Ojo: ahora viene ${nx}`:'Mismo acorde, ¡aguanta!';
+    $('fr').textContent=`compás ${s.bar+1} de ${SONG.bars.length}`;
+    $('c'+s.bar).scrollIntoView({block:'nearest'});
+  }
+  if(s.beat!==lbt){lbt=s.beat;[...$('c'+s.bar).querySelectorAll('.beat i')].forEach((d,i)=>d.classList.toggle('on',i<=s.beat));
+    const j=judgeOf(s.bar);$('hop').innerHTML=hop(j==='bad'?'hmm':j==='good'?'joy':'idle',74)}
+  $('c'+s.bar).style.setProperty('--p',(s.barFrac*100)+'%');
+  $('c'+s.bar).querySelector('.mark').style.setProperty('--p',(s.barFrac*100)+'%');
+  $('pf').style.width=(s.pos/s.total*100)+'%';
+});
+</script></body></html>

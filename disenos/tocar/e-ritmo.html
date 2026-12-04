@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>E · Autopista — Tocar</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--navy:#1E2A4A;--tang:#FF7A2F;--sun:#FFD166;--mint:#3CCB8F;--bad:#FF5A4F;--sky:#8CC8FF;--cream:#FFF7EC;--pink:#FF7AB6}
+html,body{height:100%}
+body{font:14px Inter,system-ui,sans-serif;color:var(--cream);background:radial-gradient(90% 70% at 50% 0,#2A1B5C,#0B0820 70%);display:grid;grid-template-columns:260px 1fr 290px;grid-template-rows:auto 1fr auto;gap:0 14px;overflow:hidden;padding:0 24px}
+header{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:18px 0}
+.back{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:var(--cream);border-radius:12px;padding:8px 14px;font-weight:700;cursor:pointer}
+h1{font:800 22px 'Bricolage Grotesque';letter-spacing:-.02em}.sub{color:#A79BD6;font-size:13px}
+.stage{grid-column:2;grid-row:2;position:relative;overflow:hidden;border-radius:28px 28px 0 0;
+  -webkit-mask-image:linear-gradient(transparent,#000 22%);mask-image:linear-gradient(transparent,#000 22%)}
+.road{position:absolute;left:50%;bottom:0;width:640px;height:1500px;margin-left:-320px;transform-origin:50% 100%;transform:perspective(760px) rotateX(58deg) translateY(-0px);
+  background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.1),rgba(255,255,255,.04))}
+.lane{position:absolute;top:0;bottom:0;width:160px;border-left:2px solid rgba(255,255,255,.12);background:linear-gradient(rgba(255,255,255,0),var(--lc))}
+.lane:last-of-type{border-right:2px solid rgba(255,255,255,.12)}
+.hit{position:absolute;left:0;right:0;height:14px;background:var(--cream);border-radius:7px;box-shadow:0 0 30px 6px rgba(255,247,236,.6)}
+.btn{position:absolute;width:140px;height:70px;border-radius:20px;border:5px solid var(--lc);display:grid;place-items:center;font:800 40px 'Bricolage Grotesque';color:var(--cream);background:rgba(11,8,32,.7);transition:.08s}
+.btn.on{background:var(--lc);color:#0B0820;transform:scale(1.08);box-shadow:0 0 50px var(--lc)}
+.block{position:absolute;width:140px;border-radius:22px;background:linear-gradient(var(--lc),color-mix(in srgb,var(--lc) 70%,#000));display:flex;align-items:flex-start;justify-content:center;font:800 54px/1 'Bricolage Grotesque';color:#0B0820;padding-top:20px;box-shadow:inset 0 5px 0 rgba(255,255,255,.55),0 0 24px color-mix(in srgb,var(--lc) 60%,transparent)}
+.block.done{opacity:.25;filter:grayscale(.5)}
+.block.cur{box-shadow:inset 0 5px 0 rgba(255,255,255,.7),0 0 60px var(--lc)}
+.block .sw{position:absolute;left:0;right:0;bottom:0;height:calc(var(--q,0)*1%);border-radius:0 0 22px 22px;background:rgba(255,255,255,.35)}
+.beatline{position:absolute;left:0;right:0;height:2px;background:rgba(255,255,255,.1)}
+.burst{position:absolute;pointer-events:none;border-radius:50%;border:5px solid var(--bc);animation:burst .5s ease-out forwards;width:100px;height:100px;margin:-50px 0 0 -50px}
+@keyframes burst{to{transform:scale(2.4);opacity:0}}
+.left,.right{grid-row:2;display:flex;flex-direction:column;gap:14px;padding-top:10px;min-height:0}
+.glass{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:16px 18px}
+.glass small{color:#A79BD6;font:700 11px Inter;letter-spacing:.14em;text-transform:uppercase}
+.big{font:800 54px/1 'Bricolage Grotesque';letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.combo{font:800 64px/1 'Bricolage Grotesque';color:var(--sun);text-shadow:0 0 30px rgba(255,209,102,.5)}
+.combo.pop{animation:pop .25s}@keyframes pop{from{transform:scale(1.4)}}
+.acc{display:flex;gap:8px;align-items:flex-end;height:90px;margin-top:10px}
+.acc i{flex:1;border-radius:6px;background:rgba(255,255,255,.14);min-height:10px}
+.acc i.good{background:var(--mint)}.acc i.warn{background:var(--sun)}.acc i.bad{background:var(--bad)}
+.hopbox{text-align:center;position:relative}
+.hopbox .bubble{background:var(--cream);color:var(--navy);font:800 18px 'Bricolage Grotesque';padding:9px 14px;border-radius:16px;display:inline-block;margin-bottom:10px;position:relative}
+.hopbox .bubble::after{content:"";position:absolute;left:50%;top:100%;margin-left:-7px;border:7px solid transparent;border-top-color:var(--cream)}
+.hopbox .hp{animation:bounce var(--bd,.7s) ease-in-out infinite}@keyframes bounce{50%{transform:translateY(-12px)}}
+.judge{font:800 34px 'Bricolage Grotesque';text-align:center;height:42px;letter-spacing:-.02em}
+.judge.good{color:var(--mint)}.judge.warn{color:var(--sun)}.judge.bad{color:var(--bad)}
+.diag{background:var(--cream);color:var(--navy);border-radius:18px;padding:8px;text-align:center}
+footer{grid-column:1/-1;display:flex;justify-content:center;padding:14px 0 22px}
+.dock{display:flex;align-items:center;gap:14px;padding:10px 18px;border-radius:22px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16)}
+.play{width:56px;height:56px;border-radius:18px;border:0;background:linear-gradient(var(--pink),#D9468E);color:#fff;font-size:22px;cursor:pointer;box-shadow:0 5px 0 #8E2760,0 0 30px rgba(255,122,182,.4)}
+.ib{width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:var(--cream);cursor:pointer;font-size:16px}
+.speed{display:flex;background:rgba(0,0,0,.3);border-radius:12px;padding:3px}.speed button{border:0;background:none;color:#A79BD6;font-weight:700;padding:8px 12px;border-radius:10px;cursor:pointer}.speed button.on{background:var(--cream);color:#1E1456}
+.t{font-variant-numeric:tabular-nums;color:#A79BD6;min-width:100px;text-align:center}
+</style></head>
+<body>
+<header><button class="back">◂ Canciones</button><div><h1 id="t"></h1><div class="sub" id="a"></div></div></header>
+<aside class="left">
+  <div class="glass"><small>Puntos</small><div class="big" id="score">0</div></div>
+  <div class="glass"><small>Racha</small><div class="combo" id="combo">0</div><div class="acc" id="acc"></div></div>
+  <div class="glass"><small>Acorde ahora</small><div class="diag" id="diag" style="margin-top:8px"></div></div>
+</aside>
+<section class="stage"><div class="road" id="road"></div></section>
+<aside class="right">
+  <div class="glass hopbox"><div class="bubble" id="lyric">…</div><div class="hp" id="hop"></div></div>
+  <div class="judge" id="judge"></div>
+  <div class="glass"><small>Compás</small><div class="big" id="barn">1</div><div class="sub" id="sec"></div></div>
+</aside>
+<footer><div class="dock"><button class="ib" id="restart">⏮</button><button class="play" id="play">❚❚</button><button class="ib">⟲</button><div class="t" id="time"></div><div class="speed" id="speed"><button>50%</button><button>75%</button><button class="on">100%</button></div><button class="ib">♩</button></div></footer>
+<script src="comun.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+$('t').textContent=SONG.title;$('a').textContent=SONG.artist+' · modo autopista';
+const LANES={C:['#FF7A2F',0],Am:['#8CC8FF',1],F:['#FF7AB6',2],G:['#3CCB8F',3]};
+const PPB=105,HIT=1330,LW=160;
+let h='';
+Object.entries(LANES).forEach(([c,[col,i]])=>h+=`<div class="lane" style="left:${i*LW}px;--lc:${col}22"></div>`);
+h+=`<div class="hit" style="top:${HIT}px"></div>`;
+Object.entries(LANES).forEach(([c,[col,i]])=>h+=`<div class="btn" id="btn${c}" style="--lc:${col};left:${i*LW+10}px;top:${HIT-28}px">${c}</div>`);
+SONG.bars.forEach((b,i)=>{const [col,l]=LANES[b.c];h+=`<div class="block" id="bk${i}" style="--lc:${col};left:${l*LW+10}px;height:${4*PPB-10}px">${b.c}<span class="sw"></span></div>`});
+$('road').innerHTML=h;
+$('hop').innerHTML=hop('joy',84);
+$('acc').innerHTML=SONG.bars.map(()=>'<i></i>').join('');
+$('play').onclick=()=>{$('play').textContent=Clock.toggle()?'❚❚':'▶'};
+$('restart').onclick=()=>Clock.restart();
+[...$('speed').children].forEach((b,i)=>b.onclick=()=>{Clock.setSpeed([.5,.75,1][i]);[...$('speed').children].forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+const TXT={good:['¡Perfecto!','¡Clavado!','¡Limpio!'],warn:['Casi','Un pelín tarde'],bad:['Uy…','Otra vez']};
+let lb=-1,lbt=-1,score=0,combo=0;
+Clock.on(s=>{
+  SONG.bars.forEach((_,i)=>{const el=$('bk'+i);const start=i*4;
+    const bottom=HIT-(start-s.pos)*PPB+ (4*PPB-10)*0; // borde inferior del bloque sobre la línea cuando start=pos
+    el.style.top=(HIT-(start-s.pos)*PPB-(4*PPB-10)+ (4*PPB-10)*0)+'px';
+    el.classList.toggle('done',i<s.bar);el.classList.toggle('cur',i===s.bar);
+    el.style.setProperty('--q',i===s.bar?s.barFrac*100:i<s.bar?100:0);
+  });
+  if(s.bar!==lb){const wrap=s.bar<lb;lb=s.bar;if(wrap){score=0;combo=0}
+    const b=SONG.bars[s.bar];$('lyric').textContent=b.l;$('diag').innerHTML=diagram(b.c,{size:92});$('barn').textContent=s.bar+1;
+    let sec='';for(let i=s.bar;i>=0;i--)if(SONG.bars[i].sec){sec=SONG.bars[i].sec;break}$('sec').textContent=sec;
+    $('acc').innerHTML=SONG.bars.map((_,i)=>`<i class="${i<s.bar?judgeOf(i):''}" style="height:${i<s.bar?(judgeOf(i)==='good'?100:judgeOf(i)==='warn'?66:36):12}%"></i>`).join('');
+    Object.keys(LANES).forEach(c=>$('btn'+c).classList.toggle('on',c===b.c));
+  }
+  if(s.beat!==lbt){lbt=s.beat;
+    const j=judgeOf(s.bar);
+    if(j==='bad')combo=0;else combo++;
+    score+=j==='good'?100+combo*3:j==='warn'?50:0;
+    $('score').textContent=score.toLocaleString('es');
+    const c=$('combo');c.textContent=combo;c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop');
+    const jd=$('judge');jd.className='judge '+j;jd.textContent=TXT[j][s.beat%TXT[j].length];
+    $('hop').innerHTML=hop(j==='bad'?'hmm':j==='good'?'joy':'idle',84);
+    const b=SONG.bars[s.bar],[col,l]=LANES[b.c];
+    const bu=document.createElement('div');bu.className='burst';bu.style.cssText=`--bc:${col};left:${l*LW+80}px;top:${HIT+7}px`;$('road').appendChild(bu);setTimeout(()=>bu.remove(),520);
+  }
+  $('hop').style.setProperty('--bd',(60/SONG.bpm/s.speed)+'s');
+  $('time').textContent=fmt(s.pos/(SONG.bpm/60))+' / '+fmt(songSeconds());
+});
+</script></body></html>

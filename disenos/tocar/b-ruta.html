@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>B · Ruta de saltitos — Tocar</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--navy:#1E2A4A;--tang:#FF7A2F;--tang-d:#C24A0C;--peach:#FFE6D1;--mint:#3CCB8F;--sun:#FFD166;--sky:#8CC8FF;--bad:#E5483E;--bg:#FFF7EC;--line:#F0E2CE;--muted:#5C6683}
+html,body{height:100%}
+body{font:14px Inter,system-ui,sans-serif;color:var(--navy);background:var(--bg);display:grid;grid-template-rows:auto 1fr auto;overflow:hidden}
+header{display:flex;align-items:center;gap:16px;padding:18px 30px}
+.back{border:2px solid var(--line);background:#fff;border-radius:14px;padding:8px 14px;font-weight:700;cursor:pointer;color:var(--navy);box-shadow:0 3px 0 var(--line)}
+h1{font:800 26px 'Bricolage Grotesque';letter-spacing:-.03em}
+.sub{color:var(--muted)}
+.stars{margin-left:auto;display:flex;gap:6px;align-items:center;font:800 15px 'Bricolage Grotesque'}
+.stars b{font-size:26px;color:var(--sun);-webkit-text-stroke:2px var(--navy);transition:.2s}
+.stars b.off{color:#fff;-webkit-text-stroke:2px var(--line)}
+.world{position:relative;margin:0 22px;border-radius:34px;overflow:hidden;background:linear-gradient(#CFE8FF 0%,#E8F3FF 38%,#FFE6D1 38.1%,#FFDDBF 100%);border:2.5px solid var(--navy);box-shadow:0 6px 0 var(--navy)}
+.world svg.scene{position:absolute;inset:0;width:100%;height:100%}
+.cloud{position:absolute;background:#fff;border-radius:99px;height:30px;opacity:.95;animation:drift linear infinite}
+.cloud::before,.cloud::after{content:"";position:absolute;background:#fff;border-radius:50%}
+.cloud::before{width:34px;height:34px;left:14px;top:-16px}.cloud::after{width:24px;height:24px;left:44px;top:-9px}
+@keyframes drift{from{transform:translateX(-160px)}to{transform:translateX(calc(100vw))}}
+.hopper{position:absolute;width:96px;margin:-86px 0 0 -48px;transform-origin:50% 100%;z-index:4;pointer-events:none;filter:drop-shadow(0 6px 0 rgba(30,42,74,.18))}
+.shadowhop{position:absolute;width:58px;height:12px;margin:-5px 0 0 -29px;border-radius:50%;background:rgba(30,42,74,.22);z-index:3}
+.bubble{position:absolute;z-index:5;background:#fff;border:2.5px solid var(--navy);border-radius:20px;padding:12px 18px;font:800 22px 'Bricolage Grotesque';box-shadow:0 4px 0 var(--navy);transform:translate(-30px,-168px);white-space:nowrap}
+.bubble::after{content:"";position:absolute;left:24px;bottom:-11px;width:18px;height:18px;background:#fff;border-right:2.5px solid var(--navy);border-bottom:2.5px solid var(--navy);transform:rotate(45deg)}
+.bubble small{display:block;font:700 11px Inter;letter-spacing:.14em;text-transform:uppercase;color:var(--tang-d)}
+.stone-lbl{font:800 20px 'Bricolage Grotesque';fill:var(--navy);text-anchor:middle;pointer-events:none}
+.sec-flag{font:800 12px Inter;letter-spacing:.14em;fill:var(--tang-d);text-transform:uppercase}
+.panel{margin:16px 22px 22px;display:grid;grid-template-columns:auto 1fr auto auto;gap:20px;align-items:center;background:#fff;border:2.5px solid var(--navy);border-radius:28px;padding:14px 20px;box-shadow:0 6px 0 var(--navy)}
+.cta{width:76px;height:76px;border-radius:24px;border:0;background:var(--tang);color:var(--navy);font-size:30px;cursor:pointer;box-shadow:0 6px 0 var(--tang-d)}
+.cta:active{transform:translateY(4px);box-shadow:0 2px 0 var(--tang-d)}
+.now{display:flex;align-items:center;gap:18px}
+.now .big{font:800 64px/1 'Bricolage Grotesque';letter-spacing:-.05em;min-width:110px}
+.now .nx{color:var(--muted);font-weight:600}.now .nx b{font:800 24px 'Bricolage Grotesque';color:var(--navy);margin-left:6px}
+.bar{height:16px;border-radius:9px;background:var(--peach);overflow:hidden;margin-top:8px;max-width:420px}
+.bar i{display:block;height:100%;background:var(--tang);border-radius:9px}
+.seg{display:flex;gap:6px}
+.seg button{border:2px solid var(--line);background:#fff;border-radius:14px;padding:10px 14px;font:800 15px 'Bricolage Grotesque';cursor:pointer;color:var(--navy);box-shadow:0 3px 0 var(--line)}
+.seg button.on{background:var(--navy);color:#fff;border-color:var(--navy);box-shadow:0 3px 0 #000}
+.diag{background:var(--bg);border:2px solid var(--line);border-radius:18px;padding:4px 10px}
+</style></head>
+<body>
+<header>
+  <button class="back">◂ Canciones</button>
+  <div><h1 id="t"></h1><div class="sub" id="a"></div></div>
+  <div class="stars" id="stars"></div>
+</header>
+<div class="world" id="world">
+  <div class="cloud" style="top:6%;width:120px;animation-duration:60s"></div>
+  <div class="cloud" style="top:16%;width:170px;animation-duration:90s;animation-delay:-40s"></div>
+  <div class="cloud" style="top:3%;width:90px;animation-duration:75s;animation-delay:-15s"></div>
+  <svg class="scene" id="scene" viewBox="0 0 1200 460" preserveAspectRatio="none"></svg>
+  <div class="shadowhop" id="shadow"></div>
+  <div class="hopper" id="hop"></div>
+  <div class="bubble" id="bubble"><small id="bsec"></small><span id="bl"></span></div>
+</div>
+<div class="panel">
+  <button class="cta" id="play">❚❚</button>
+  <div>
+    <div class="now"><div class="big" id="chord">C</div><div class="nx">Después<b id="nx"></b></div><div class="diag" id="diag"></div></div>
+    <div class="bar"><i id="fill" style="width:0"></i></div>
+  </div>
+  <div class="seg" id="speed"><button>½</button><button>¾</button><button class="on">1×</button></div>
+  <div class="seg"><button id="restart">⏮ Otra vez</button><button>⟲ Repetir</button></div>
+</div>
+<script src="comun.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+$('t').textContent=SONG.title;$('a').textContent=SONG.artist+' · '+SONG.key;
+const W=1200,H=460,N=SONG.bars.length;
+const P=SONG.bars.map((_,i)=>({x:80+i*(1040/(N-1)),y:290+62*Math.sin(i*.85)}));
+let d=`M ${P[0].x-60} ${P[0].y+20}`;
+P.forEach((p,i)=>{const q=P[i-1]||{x:p.x-60,y:p.y+20};d+=` Q ${q.x+(p.x-q.x)*.5} ${q.y+(p.y-q.y)*.5-0} ${(q.x+p.x)/2} ${(q.y+p.y)/2}`;});
+d+=` T ${P[N-1].x+70} ${P[N-1].y}`;
+let svg=`<defs><pattern id="g" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M2 14 L4 6 L6 14 M9 14 L11 8 L13 14" stroke="#7FD6A6" stroke-width="2" fill="none"/></pattern></defs>`;
+svg+=`<path d="M-20 175 Q150 120 320 170 T640 160 T980 150 T1220 170 V460 H-20Z" fill="#B7E5C6"/><path d="M-20 205 Q200 160 400 200 T800 190 T1220 210 V460 H-20Z" fill="url(#g)" opacity=".7"/>`;
+svg+=`<path d="${d}" fill="none" stroke="#fff" stroke-width="46" stroke-linecap="round" opacity=".55"/><path d="${d}" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="2 16" stroke-linecap="round"/>`;
+svg+=P.map((p,i)=>{
+  const b=SONG.bars[i];
+  return `${b.sec?`<text class="sec-flag" x="${p.x-30}" y="${p.y-66}">${b.sec}</text><line x1="${p.x-30}" y1="${p.y-60}" x2="${p.x-30}" y2="${p.y-36}" stroke="var(--tang-d)" stroke-width="3"/>`:''}<ellipse id="st${i}" cx="${p.x}" cy="${p.y+4}" rx="42" ry="24" fill="#fff" stroke="var(--navy)" stroke-width="3"/><ellipse cx="${p.x}" cy="${p.y+10}" rx="42" ry="24" fill="rgba(30,42,74,.12)" style="mix-blend-mode:multiply"/><text class="stone-lbl" x="${p.x}" y="${p.y+11}">${b.c}</text>`}).join('');
+$('scene').innerHTML=svg;
+$('stars').innerHTML='<span>Estrellas</span>'+[0,1,2].map(i=>`<b class="off" id="s${i}">★</b>`).join('');
+$('play').onclick=()=>{$('play').textContent=Clock.toggle()?'❚❚':'▶'};
+$('restart').onclick=()=>Clock.restart();
+[...$('speed').children].forEach((b,i)=>b.onclick=()=>{Clock.setSpeed([.5,.75,1][i]);[...$('speed').children].forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+$('scene').addEventListener('click',e=>{const r=$('scene').getBoundingClientRect();const x=(e.clientX-r.left)/r.width*W;let b=0,m=1e9;P.forEach((p,i)=>{if(Math.abs(p.x-x)<m){m=Math.abs(p.x-x);b=i}});Clock.seekBar(b)});
+const colors={good:'#3CCB8F',warn:'#FFD166',bad:'#E5483E'};
+let lb=-1,lbeat=-1;
+Clock.on(s=>{
+  const a=P[s.bar],b=P[(s.bar+1)%N],wrap=s.bar===N-1;
+  const t=s.barFrac;
+  const x=wrap?a.x+(70)*t:a.x+(b.x-a.x)*t,y=wrap?a.y:a.y+(b.y-a.y)*t;
+  const jump=Math.abs(Math.sin(Math.PI*s.frac))*34;
+  const rect=$('world').getBoundingClientRect();
+  const px=x/W*rect.width,py=y/H*rect.height;
+  $('hop').style.left=px+'px';$('hop').style.top=(py-jump)+'px';
+  $('shadow').style.left=px+'px';$('shadow').style.top=(py+22)+'px';
+  $('shadow').style.transform=`scale(${1-jump/90})`;
+  $('hop').style.transform=`scaleY(${1+Math.sin(Math.PI*s.frac)*.08}) scaleX(${1-Math.sin(Math.PI*s.frac)*.05})`;
+  $('bubble').style.left=px+'px';$('bubble').style.top=(py-jump)+'px';
+  if(s.bar!==lb){lb=s.bar;
+    $('chord').textContent=SONG.bars[s.bar].c;$('nx').textContent=SONG.bars[(s.bar+1)%N].c;
+    $('bl').textContent=SONG.bars[s.bar].l;
+    let sec='';for(let i=s.bar;i>=0;i--)if(SONG.bars[i].sec){sec=SONG.bars[i].sec;break}$('bsec').textContent=sec;
+    $('diag').innerHTML=diagram(SONG.bars[s.bar].c,{size:56});
+    P.forEach((_,i)=>{const e=$('st'+i);e.setAttribute('fill',i<s.bar?colors[judgeOf(i)]:i===s.bar?'#FF7A2F':'#fff')});
+    const stars=s.bar<4?0:s.bar<8?1:s.bar<11?2:3;[0,1,2].forEach(i=>$('s'+i).classList.toggle('off',i>=stars));
+  }
+  if(s.beat!==lbeat){lbeat=s.beat;const j=judgeOf(s.bar);$('hop').innerHTML=hop(j==='bad'?'hmm':j==='good'?'joy':'idle',96)}
+  $('fill').style.width=(s.pos/s.total*100)+'%';
+});
+</script></body></html>

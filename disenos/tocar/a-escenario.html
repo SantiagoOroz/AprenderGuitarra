@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A · Escenario — Tocar</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--navy:#1E2A4A;--tang:#FF7A2F;--sun:#FFD166;--mint:#3CCB8F;--bad:#FF5A4F;--cream:#FFF7EC}
+html,body{height:100%}
+body{font:14px Inter,system-ui,sans-serif;color:var(--cream);background:#0E1428;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto;position:relative}
+/* luces del escenario */
+.stage-bg{position:fixed;inset:0;background:
+  radial-gradient(60% 55% at 50% 38%,rgba(255,122,47,.30),transparent 70%),
+  radial-gradient(40% 40% at 15% 90%,rgba(140,200,255,.12),transparent 70%),
+  linear-gradient(#141C3A,#0A0F20);}
+.cone{position:fixed;top:-10vh;left:50%;width:70vw;height:110vh;transform:translateX(-50%);
+  background:conic-gradient(from 180deg at 50% 0,transparent 160deg,rgba(255,209,102,.14) 172deg,rgba(255,209,102,.04) 180deg,rgba(255,209,102,.14) 188deg,transparent 200deg);
+  filter:blur(6px);animation:sway 7s ease-in-out infinite alternate;pointer-events:none}
+@keyframes sway{to{transform:translateX(-50%) rotate(3deg)}}
+.floor{position:fixed;left:0;right:0;bottom:0;height:34vh;background:linear-gradient(transparent,rgba(255,122,47,.10));
+  border-top:1px solid rgba(255,255,255,.06);perspective:600px;overflow:hidden}
+.floor::before{content:"";position:absolute;inset:-40% -20% 0;background:
+  repeating-linear-gradient(90deg,rgba(255,255,255,.07) 0 1px,transparent 1px 90px);transform:rotateX(60deg);transform-origin:50% 0}
+header,main,footer{position:relative;z-index:2}
+header{display:flex;align-items:center;gap:18px;padding:20px 32px}
+.back{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:var(--cream);border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer}
+.title b{font:800 22px 'Bricolage Grotesque';letter-spacing:-.02em;display:block}
+.title span{color:#9AA4C4;font-size:13px}
+.chips{margin-left:auto;display:flex;gap:8px}
+.chip{padding:7px 13px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);font-weight:700;font-size:13px}
+.chip.on{background:var(--tang);color:var(--navy);border-color:var(--tang)}
+main{display:grid;grid-template-columns:1fr minmax(380px,560px) 1fr;align-items:center;padding:0 32px}
+.side{display:flex;flex-direction:column;gap:18px;align-items:center}
+.center{text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.lyric{font:800 34px/1.1 'Bricolage Grotesque';letter-spacing:-.02em;--p:0%;
+  background:linear-gradient(90deg,var(--sun) var(--p),rgba(255,247,236,.28) var(--p));-webkit-background-clip:text;background-clip:text;color:transparent;min-height:40px}
+.sec{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#9AA4C4;font-weight:700}
+.hero{position:relative;width:min(46vh,380px);aspect-ratio:1;display:grid;place-items:center;margin:6px 0}
+.hero .ring{position:absolute;inset:0;border-radius:50%;border:3px solid var(--tang);box-shadow:0 0 60px rgba(255,122,47,.55),inset 0 0 60px rgba(255,122,47,.25)}
+.hero .ring.pulse{animation:pulse .5s ease-out}
+@keyframes pulse{from{transform:scale(.93);opacity:.6}to{transform:scale(1);opacity:1}}
+.hero svg.prog{position:absolute;inset:-14px;width:calc(100% + 28px);height:calc(100% + 28px);transform:rotate(-90deg)}
+.hero .chord{font:800 clamp(110px,20vh,210px)/1 'Bricolage Grotesque';letter-spacing:-.06em;color:var(--cream);text-shadow:0 0 40px rgba(255,122,47,.7)}
+.beats{display:flex;gap:14px;margin-top:6px}
+.beats i{width:16px;height:16px;border-radius:50%;background:rgba(255,255,255,.14);transition:.1s}
+.beats i.on{background:var(--sun);box-shadow:0 0 18px var(--sun);transform:scale(1.25)}
+.beats i.first.on{background:var(--tang);box-shadow:0 0 18px var(--tang)}
+.next{display:flex;gap:12px;align-items:stretch;margin-top:14px}
+.card{width:84px;padding:10px 6px 8px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);text-align:center;animation:in .35s ease-out}
+.card b{display:block;font:800 22px 'Bricolage Grotesque'}
+.card small{color:#9AA4C4;font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+.card:nth-child(1){background:rgba(255,122,47,.16);border-color:rgba(255,122,47,.5)}
+.card:nth-child(n+3){opacity:.65}
+@keyframes in{from{transform:translateX(26px);opacity:0}}
+.mascot{position:relative}
+.mascot .bubble{position:absolute;bottom:100%;left:50%;transform:translateX(-30%);white-space:nowrap;background:var(--cream);color:var(--navy);font-weight:700;padding:9px 13px;border-radius:14px;margin-bottom:8px;box-shadow:0 4px 0 rgba(0,0,0,.3)}
+.mascot .bubble::after{content:"";position:absolute;left:30%;top:100%;border:7px solid transparent;border-top-color:var(--cream)}
+.mascot .hopper{animation:bounce var(--bd,.7s) ease-in-out infinite;transform-origin:50% 100%;filter:drop-shadow(0 10px 18px rgba(0,0,0,.4))}
+@keyframes bounce{50%{transform:translateY(-14px) rotate(-3deg)}}
+.mascot .shadow{width:70px;height:10px;border-radius:50%;background:rgba(0,0,0,.35);margin:2px auto 0;filter:blur(3px)}
+.gauge{text-align:center}
+.gauge svg{width:230px}
+.gauge .lbl{font:800 18px 'Bricolage Grotesque'}
+.gauge .sub{color:#9AA4C4;font-size:12px}
+.score{display:flex;gap:14px}
+.stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 16px;text-align:center;min-width:104px}
+.stat b{display:block;font:800 30px 'Bricolage Grotesque'}
+.stat small{color:#9AA4C4;font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+.diag{background:rgba(255,247,236,.95);border-radius:18px;padding:10px 16px 6px;text-align:center;color:var(--navy)}
+.diag small{display:block;font-weight:800;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#5C6683}
+footer{padding:0 32px 26px}
+.dock{max-width:980px;margin:0 auto;display:flex;align-items:center;gap:18px;padding:12px 18px;border-radius:26px;background:rgba(255,255,255,.08);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.16)}
+.play{width:62px;height:62px;border-radius:50%;border:0;background:var(--tang);color:var(--navy);font-size:24px;cursor:pointer;box-shadow:0 5px 0 #C24A0C,0 0 32px rgba(255,122,47,.5)}
+.play:active{transform:translateY(3px);box-shadow:0 2px 0 #C24A0C}
+.ib{width:42px;height:42px;border-radius:14px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:var(--cream);font-size:17px;cursor:pointer}
+.timeline{flex:1;display:flex;flex-direction:column;gap:6px}
+.segs{display:flex;gap:4px}
+.segs i{flex:1;height:10px;border-radius:5px;background:rgba(255,255,255,.12);cursor:pointer;position:relative;overflow:hidden}
+.segs i.good{background:var(--mint)}.segs i.warn{background:var(--sun)}.segs i.bad{background:var(--bad)}
+.segs i.now{outline:2px solid var(--cream)}
+.segs i.future{background:rgba(255,255,255,.12)}
+.tl-meta{display:flex;justify-content:space-between;color:#9AA4C4;font-size:12px;font-variant-numeric:tabular-nums}
+.speed{display:flex;background:rgba(255,255,255,.07);border-radius:14px;padding:3px}
+.speed button{border:0;background:none;color:#9AA4C4;font-weight:700;padding:8px 11px;border-radius:11px;cursor:pointer}
+.speed button.on{background:var(--cream);color:var(--navy)}
+</style></head>
+<body>
+<div class="stage-bg"></div><div class="cone"></div><div class="floor"></div>
+<header>
+  <button class="back">◂ Canciones</button>
+  <div class="title"><b id="t"></b><span id="a"></span></div>
+  <div class="chips"><span class="chip on">Tocar con la pista</span><span class="chip">Espera la nota</span><span class="chip">Velocidad</span><span class="chip">Solo escuchar</span></div>
+</header>
+<main>
+  <div class="side">
+    <div class="mascot"><div class="bubble" id="bubble">¡Tú puedes!</div><div class="hopper" id="hop"></div><div class="shadow"></div></div>
+    <div class="score"><div class="stat"><b id="pct">100%</b><small>Acierto</small></div><div class="stat"><b id="streak">0</b><small>Racha</small></div></div>
+  </div>
+  <div class="center">
+    <div class="sec" id="sec"></div>
+    <div class="lyric" id="lyric"></div>
+    <div class="hero">
+      <svg class="prog" viewBox="0 0 100 100"><circle cx="50" cy="50" r="49" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="1"/><circle id="arc" cx="50" cy="50" r="49" fill="none" stroke="var(--sun)" stroke-width="1.4" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/></svg>
+      <div class="ring" id="ring"></div>
+      <div class="chord" id="chord">C</div>
+    </div>
+    <div class="beats"><i class="first"></i><i></i><i></i><i></i></div>
+    <div class="next" id="next"></div>
+  </div>
+  <div class="side">
+    <div class="diag"><small>Así se pone</small><div id="diag"></div></div>
+    <div class="gauge"><svg viewBox="0 0 230 130"><path d="M20 120 A95 95 0 0 1 210 120" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="14" stroke-linecap="round"/><path d="M82 34 A95 95 0 0 1 148 34" fill="none" stroke="var(--mint)" stroke-width="14" stroke-linecap="round" transform="translate(0,2)"/><g id="needle" style="transform-origin:115px 120px"><line x1="115" y1="120" x2="115" y2="40" stroke="var(--cream)" stroke-width="4" stroke-linecap="round"/><circle cx="115" cy="120" r="8" fill="var(--tang)"/></g></svg><div class="lbl" id="glbl">Clavado</div><div class="sub">tu ritmo vs. el de la canción</div></div>
+  </div>
+</main>
+<footer><div class="dock">
+  <button class="ib" id="restart" title="Desde el principio">⏮</button>
+  <button class="play" id="play">❚❚</button>
+  <div class="timeline"><div class="segs" id="segs"></div><div class="tl-meta"><span id="tnow">0:00</span><span id="bars"></span><span id="tall"></span></div></div>
+  <div class="speed" id="speed"><button>50%</button><button>75%</button><button class="on">100%</button></div>
+  <button class="ib" title="Repetir compases">⟲</button><button class="ib" title="Metrónomo">♩</button>
+</div></footer>
+<script src="comun.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+$('t').textContent=SONG.title;$('a').textContent=SONG.artist+' · '+SONG.key+' · '+SONG.bpm+' bpm';
+$('hop').innerHTML=hop('idle',104);
+$('segs').innerHTML=SONG.bars.map((_,i)=>`<i data-i="${i}"></i>`).join('');
+$('segs').onclick=e=>{if(e.target.dataset.i!==undefined)Clock.seekBar(+e.target.dataset.i)};
+$('tall').textContent=fmt(songSeconds());
+$('play').onclick=()=>{$('play').textContent=Clock.toggle()?'❚❚':'▶'};
+$('restart').onclick=()=>Clock.restart();
+[...$('speed').children].forEach((b,i)=>b.onclick=()=>{Clock.setSpeed([.5,.75,1][i]);[...$('speed').children].forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+let lastBar=-1,lastBeat=-1;
+Clock.on(s=>{
+  const bar=SONG.bars[s.bar];
+  if(s.bar!==lastBar){lastBar=s.bar;
+    $('chord').textContent=bar.c;$('lyric').textContent=bar.l;
+    let sec='';for(let i=s.bar;i>=0;i--)if(SONG.bars[i].sec){sec=SONG.bars[i].sec;break}
+    $('sec').textContent=sec;$('diag').innerHTML=diagram(bar.c,{size:92});
+    $('next').innerHTML=[1,2,3,4].map(k=>{const b=SONG.bars[(s.bar+k)%SONG.bars.length];return `<div class="card"><small>${k===1?'Luego':'·'}</small><b>${b.c}</b></div>`}).join('');
+    $('bubble').textContent=['¡Tú puedes!','¡Qué bien suena!','Un saltito más','¡Seguimos!'][s.bar%4];
+  }
+  if(s.beat!==lastBeat){lastBeat=s.beat;
+    [...document.querySelectorAll('.beats i')].forEach((d,i)=>d.classList.toggle('on',i===s.beat));
+    const r=$('ring');r.classList.remove('pulse');void r.offsetWidth;r.classList.add('pulse');
+    const j=judgeOf(s.bar);$('hop').innerHTML=hop(j==='bad'?'hmm':j==='good'?'joy':'idle',104);
+  }
+  $('lyric').style.setProperty('--p',(s.barFrac*115)+'%');
+  $('arc').setAttribute('stroke-dasharray',`${s.barFrac*100} 100`);
+  $('hop').style.setProperty('--bd',(60/SONG.bpm/s.speed)+'s');
+  const off=Math.sin(s.pos*.9)*(judgeOf(s.bar)==='bad'?55:judgeOf(s.bar)==='warn'?30:10);
+  $('needle').style.transform=`rotate(${off}deg)`;
+  $('glbl').textContent=Math.abs(off)<14?'Clavado':off>0?'Un pelín tarde':'Un pelín pronto';
+  [...$('segs').children].forEach((d,i)=>{d.className=i<s.bar?judgeOf(i):i===s.bar?'now '+judgeOf(i):'future'});
+  const done=Math.round(100-(s.bar)*2.6);$('pct').textContent=Math.max(60,done)+'%';$('streak').textContent=(s.bar%6)*4+s.beat;
+  $('tnow').textContent=fmt(s.pos/(SONG.bpm/60));$('bars').textContent=`compás ${s.bar+1} de ${SONG.bars.length}`;
+});
+</script></body></html>
