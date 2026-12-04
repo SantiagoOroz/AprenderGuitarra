@@ -45,6 +45,7 @@ import {
 import { LiveMatcher } from '../../practice/matcher';
 import { barStats, computeScore, gradeLabel } from '../../practice/scoring';
 import { cifraTempo } from '../../library/builtin/tempos';
+import { YouTubeStem, parseYouTubeId } from '../../audio/youtubePlayer';
 import { SpeedTrainer } from '../../practice/speedTrainer';
 import { barHeat, worstSections, type BarHeat } from '../../practice/heatmap';
 import { songProfile } from '../../practice/profile';
@@ -255,6 +256,8 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   let score: alphaTab.model.Score | null = null;
   let extOutput: ExtOutput | null = null;
   let stem: StemPlayer | null = null;
+  /** The same object as `stem` when the sound comes from a YouTube video. */
+  let ytStem: YouTubeStem | null = null;
   let stemUnsubs: (() => void)[] = [];
   let ready = false;
   let readyTimer: ReturnType<typeof setInterval> | null = null;
@@ -439,6 +442,31 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   ]);
   syncPanel.hidden = true;
 
+  // YouTube video as the audio (embedded player, nothing downloaded)
+  const ytBox = el('div', { className: 'pr-yt' });
+  ytBox.hidden = true;
+  const ytInput = el('input', { attrs: { type: 'url', placeholder: 'https://www.youtube.com/watch?v=…', 'aria-label': 'Link de YouTube' } });
+  ytInput.style.minWidth = '16rem';
+  const ytInfo = el('p', { className: 'muted small' });
+  const ytPanel = el('details', { className: 'panel pr-sync' }, [
+    el('summary', { text: 'Video de YouTube (sonido original)' }),
+    el('p', {
+      className: 'muted small',
+      text: 'Pega el link del video: se reproduce con el reproductor oficial de YouTube (no se descarga nada) y la cinta lo sigue. Para clavar la sincronización: dale ▶, y cada vez que cambie el acorde pulsa M (o el botón). Cada toque fija ese compás en el video.',
+    }),
+    el('div', { className: 'pr-row' }, [
+      ytInput,
+      button('Usar este video', () => void saveYouTube(ytInput.value), 'primary'),
+      button('Quitar', () => void saveYouTube('')),
+    ]),
+    el('div', { className: 'pr-row' }, [
+      button('Marcar cambio de acorde (M)', () => markChordChange()),
+      button('Borrar marcas', () => clearSyncPoints()),
+    ]),
+    ytInfo,
+  ]);
+  ytPanel.hidden = true;
+
   // live feedback: Hop's progress in "Espera la nota" and microphone hints, on the play screen
   const hopFill = el('i');
   const hopRunner = hopElement('idle', 28);
@@ -499,9 +527,9 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   ]);
 
   const side = el('div', { className: 'pr-side' }, [resultBox, historyList, weakPanel]);
-  const moreBox = el('div', { className: 'pr-more' }, [side, head, toolbar, mixer, syncPanel, sheetPanel]);
+  const moreBox = el('div', { className: 'pr-more' }, [side, head, toolbar, mixer, ytPanel, syncPanel, sheetPanel]);
 
-  main.append(stage.root, moreBox);
+  main.append(stage.root, ytBox, moreBox);
   root.append(emptyBox, main);
 
   // ---------------------------------------------------------------- messages
@@ -638,6 +666,8 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       stem.dispose();
       stem = null;
     }
+    ytStem = null;
+    ytBox.hidden = true;
     ready = false;
   }
 
@@ -893,7 +923,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     content = c;
     song = c.song;
     hasTab = c.tab !== null;
-    hasAudio = c.audio.length > 0;
+    hasAudio = c.audio.length > 0 || (c.tab !== null && !!c.song.youtubeId);
     useAudio = hasAudio;
     speed = 1;
     speedRange.value = '100';
@@ -945,6 +975,9 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     recordCheck.label.hidden = !hasTab;
     syncPanel.hidden = !(hasTab && hasAudio);
     syncPanel.open = false;
+    ytPanel.hidden = !(hasTab && !c.isExercise);
+    ytInput.value = c.song.youtubeId ? `https://www.youtube.com/watch?v=${c.song.youtubeId}` : '';
+    ytInfo.textContent = '';
     updateModeUi();
     if (c.tabMessage) setNotice(c.tabMessage);
     if (!hasTab && !hasAudio) {
@@ -970,6 +1003,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   /** Decodes every audio file once (the buffers are reused when switching audio/synth). */
   async function prepareAudio(token: number): Promise<void> {
     if (decoded || !content) return;
+    if (content.audio.length === 0) return; // sound comes from a YouTube video
     setNotice('Decodificando el audio…');
     const ctx = new AudioContext();
     const out: StemSource[] = [];
@@ -1004,7 +1038,39 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     ready = false;
     playEnabled = false;
     updatePlayButton();
-    if (audioMode() && decoded) {
+    if (audioMode() && !decoded && song?.youtubeId) {
+      let yt: YouTubeStem;
+      try {
+        yt = await YouTubeStem.create(ytBox, song.youtubeId);
+      } catch (err) {
+        ytBox.hidden = true;
+        useAudio = false;
+        sourceSelect.value = 'synth';
+        setError(errText(err));
+        await buildPlayback(token);
+        return;
+      }
+      if (token !== loadToken) {
+        yt.dispose();
+        return;
+      }
+      ytStem = yt;
+      stem = yt as unknown as StemPlayer;
+      ytBox.hidden = false;
+      yt.semitones = 0;
+      yt.playbackRate = speed;
+      stemUnsubs.push(
+        yt.time.on((ms) => extOutput?.updatePosition(ms)),
+        yt.ended.on(() => {
+          try {
+            api?.stop();
+          } catch {
+            // ignore
+          }
+        }),
+      );
+      mixer.hidden = true;
+    } else if (audioMode() && decoded) {
       const sp = await StemPlayer.create();
       if (token !== loadToken) {
         sp.dispose();
@@ -1711,6 +1777,44 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
         ? `Puntos fijados: ${pts.map((p) => `compás ${p.barIndex + 1} = ${fmtTime(p.ms)}`).join(' · ')}`
         : 'Sin puntos extra: el audio va a la velocidad de la tab desde el compás 1.';
     abortPass();
+  }
+
+  const ytActive = (): boolean => stem !== null && ytStem !== null && audioMode();
+
+  /** Marks "the chord of the bar in the box starts now" in the video and moves to the next bar. */
+  function markChordChange(): void {
+    if (!stem || !ytStem || !score) return;
+    const bar = clamp((Number.parseInt(barPointInput.value, 10) || 1) - 1, 0, score.masterBars.length - 1);
+    setSyncPointHere();
+    const next = Math.min(score.masterBars.length, bar + 2);
+    barPointInput.value = String(next);
+    ytInfo.textContent = `Marcado el compás ${bar + 1} en ${fmtTime(stem.currentTimeMs)}. Siguiente: compás ${next}.`;
+  }
+
+  async function saveYouTube(raw: string): Promise<void> {
+    if (!song) return;
+    const id = raw.trim() === '' ? null : parseYouTubeId(raw);
+    if (raw.trim() !== '' && !id) {
+      ytInfo.textContent = 'No reconozco ese link de YouTube.';
+      return;
+    }
+    stopAll(false);
+    persist({ youtubeId: id });
+    if (song.id !== undefined) await db.songs.update(song.id, { youtubeId: id }).catch(() => undefined);
+    hasAudio = id !== null || (content?.audio.length ?? 0) > 0;
+    useAudio = hasAudio;
+    sourceField.hidden = !(hasTab && hasAudio);
+    sourceSelect.value = useAudio ? 'audio' : 'synth';
+    syncPanel.hidden = !(hasTab && hasAudio);
+    ytInfo.textContent = id ? 'Cargando el video…' : 'Video quitado: vuelve el sintetizador.';
+    const token = loadToken;
+    try {
+      await prepareAudio(token);
+      await buildPlayback(token);
+      if (id) ytInfo.textContent = 'Listo. Dale ▶ y marca los cambios de acorde con M.';
+    } catch (err) {
+      ytInfo.textContent = `No se pudo cargar: ${errText(err)}`;
+    }
   }
 
   function setOffset(ms: number): void {
@@ -2737,6 +2841,9 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     if (e.code === 'Space') {
       e.preventDefault();
       void onPlayClick();
+    } else if ((e.key === 'm' || e.key === 'M') && ytActive()) {
+      e.preventDefault();
+      markChordChange();
     } else if ((e.key === 't' || e.key === 'T') && syncPanel.open && !syncPanel.hidden) {
       e.preventDefault();
       tapOffset();

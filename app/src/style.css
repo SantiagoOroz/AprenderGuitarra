@@ -940,3 +940,7 @@ body.focus-practice main.container { max-width: none; padding: 0; }
   .tc-seg button { padding: 6px 8px; font-size: 0.85rem; }
   .pr-more { padding: 20px 14px 48px; }
 }
+
+/* YouTube video used as the song's sound (must stay visible) */
+.pr-yt { position: fixed; left: 10px; bottom: 64px; width: 192px; height: 108px; z-index: 30; border-radius: 12px; overflow: hidden; border: 3px solid var(--navy); box-shadow: 0 6px 18px rgba(30, 42, 74, 0.3); background: #000; }
+.pr-yt iframe { width: 100%; height: 100%; border: 0; }

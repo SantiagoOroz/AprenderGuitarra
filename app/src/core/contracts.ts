@@ -55,6 +55,8 @@ export interface SongRecord {
   beats: AudioBeat[] | null;
   /** Volume 0..1 per stem kind (missing = 1, guitar defaults to 0). */
   stemVolumes: Partial<Record<StemKind, number>>;
+  /** YouTube video id used as the audio (played with the official embed, not downloaded). */
+  youtubeId?: string | null;
   /** Pitch shift in semitones applied to audio (and transposition shown on the tab). */
   semitones: number;
   /** Set for songs imported from a chord sheet (Cifra Club or the built-in list). */
