@@ -8,6 +8,7 @@
  */
 import * as alphaTab from '@coderline/alphatab';
 import { hopElement } from '../brand';
+import { backdropsFor } from '../../library/builtin/fondos';
 import { PlayStage, type ResultKind, type StageOptions } from '../practice/stage';
 import { SongClock } from '../practice/songClock';
 import { buildRibbonModel, type RibbonModel } from '../../practice/ribbonModel';
@@ -1003,6 +1004,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     emptyBox.hidden = true;
     main.hidden = false;
     stage.setSong(c.title || 'Sin título', c.artist);
+    stage.setBackdrops(backdropsFor(c.artist));
     stage.setListen(
       c.isExercise || !c.title.trim()
         ? null

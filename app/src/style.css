@@ -955,3 +955,48 @@ body.focus-practice main.container { max-width: none; padding: 0; }
 /* YouTube video used as the song's sound (must stay visible) */
 .pr-yt { position: fixed; left: 10px; bottom: 64px; width: 192px; height: 108px; z-index: 30; border-radius: 12px; overflow: hidden; border: 3px solid var(--navy); box-shadow: 0 6px 18px rgba(30, 42, 74, 0.3); background: #000; }
 .pr-yt iframe { width: 100%; height: 100%; border: 0; }
+
+/* ---- photo behind the play screen (button "Fondo") ---- */
+.tc { isolation: isolate; }
+.tc-bgl { position: absolute; inset: 0; z-index: -1; pointer-events: none; display: none; background-size: cover; background-position: center 25%; }
+.tc.bg-1 .tc-bgl, .tc.bg-2 .tc-bgl, .tc.bg-3 .tc-bgl { display: block; }
+.tc-bgl::after { content: ''; position: absolute; inset: 0; }
+.tc.bg-1 .tc-bgl::after { background: linear-gradient(180deg, rgba(20, 28, 56, 0.82), rgba(20, 28, 56, 0.94)); }
+.tc.bg-2 .tc-bgl { height: 34%; bottom: auto; }
+.tc.bg-2 .tc-bgl::after { background: linear-gradient(180deg, rgba(255, 247, 236, 0.1) 0%, var(--bg) 96%); }
+.tc.bg-3 .tc-bgl { background-color: #D2452B; background-blend-mode: luminosity; }
+.tc.bg-3 .tc-bgl::after { background: linear-gradient(180deg, rgba(45, 10, 8, 0.25), rgba(45, 10, 8, 0.82)); }
+/* dark backgrounds: light text */
+.tc.bg-dark { --navy: #fff; --muted: rgba(255, 255, 255, 0.78); --border: rgba(255, 255, 255, 0.3); }
+.tc.bg-dark .tc-back, .tc.bg-dark .tc-ib, .tc.bg-dark .tc-tg, .tc.bg-dark .tc-mode select { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.tc.bg-dark .tc-tg.on { background: #fff; color: #1E2A4A; border-color: #fff; }
+.tc.bg-dark .tc-rib .blk { stroke: #1E2A4A; }
+.tc.bg-dark .tc-rib .fr { fill: #1E2A4A; }
+.tc.bg-dark .tc-rib .ev.good .fr, .tc.bg-dark .tc-rib .ev.wrong .fr { fill: #fff; }
+.tc.bg-dark .tc-rib .chl { fill: #fff; }
+.tc.bg-dark .tc-rib .ev.rep .blk { stroke-opacity: 1; }
+.tc.bg-dark .tc-fl { background: linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent); }
+.tc.bg-dark .tc-fr { background: linear-gradient(270deg, rgba(0, 0, 0, 0.35), transparent); }
+/* photo on top: the chord and title sit on the photo */
+.tc.bg-2 .tc-head, .tc.bg-2 .tc-strip { text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55); }
+
+.tc.bg-dark { color: #fff; }
+.tc.bg-dark .tc-audio { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.tc.bg-dark .tc-audio.on { background: var(--tang); color: #fff; }
+.tc.bg-dark .tc-speed { background: rgba(255, 255, 255, 0.12); }
+.tc.bg-dark .tc-speedval { background: #fff; color: #1E2A4A; }
+.tc.bg-dark .tc-lyr .kw { background-image: linear-gradient(90deg, #fff calc(var(--p, 0) * 100%), rgba(255, 255, 255, 0.3) calc(var(--p, 0) * 100%)); }
+.tc.bg-dark .tc-pat .sl { background: rgba(255, 255, 255, 0.1); }
+.tc.bg-dark .tc-pat .sl.now b, .tc.bg-dark .tc-pat .sl.now i { color: #1E2A4A; }
+.tc.bg-dark .tc-bdots i { background: rgba(255, 255, 255, 0.25); }
+.tc.bg-dark .tc-cnt { -webkit-text-stroke-color: #1E2A4A; }
+.tc.bg-dark .tc-prog .loop { background: rgba(255, 255, 255, 0.4); }
+
+.tc.bg-dark .tc-lyr .kl { opacity: 0.6; }
+.tc.bg-dark .tc-lyr .kl.now { opacity: 1; }
+.tc.bg-3 .tc-lyr, .tc.bg-3 .tc-c { text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); }
+.tc.bg-2 .tc-lyr { text-shadow: 0 0 8px #FFF7EC, 0 0 14px #FFF7EC; }
+.tc.bg-2 .tc-title, .tc.bg-2 .tc-sub, .tc.bg-2 .tc-c, .tc.bg-2 .tc-now small, .tc.bg-2 .tc-nx small { color: #fff; }
+.tc.bg-2 .tc-lyr .kl { opacity: 0.75; }
+.tc.bg-2 .tc-lyr .kl.now { opacity: 1; }
+.tc.bg-2 .tc-bgl { background-position: center 40%; }

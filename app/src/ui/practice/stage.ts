@@ -34,6 +34,10 @@ export interface StageOptions {
   countIn: boolean;
   /** Metronome volume 0..1. */
   vol: number;
+  /** Photo behind the screen: 0 none, 1 dark veil, 2 photo on top, 3 duotone. */
+  bg: number;
+  /** Which photo of the band (index into the song's photos). */
+  bgImg: number;
 }
 
 export type ResultKind = 'good' | 'early' | 'late' | 'wrong';
@@ -53,7 +57,7 @@ export interface StageHandlers {
 }
 
 const OPTS_KEY = 'tabbithop.tocar.opciones';
-const DEFAULT_OPTS: StageOptions = { chords: true, fingers: true, met: true, sub: false, countIn: true, vol: 0.6 };
+const DEFAULT_OPTS: StageOptions = { chords: true, fingers: true, met: true, sub: false, countIn: true, vol: 0.6, bg: 1, bgImg: 0 };
 
 export function loadStageOptions(): StageOptions {
   try {
@@ -369,6 +373,10 @@ export class PlayStage {
   readonly altSlot: HTMLElement;
 
   private opts: StageOptions;
+  private backdrops: string[] = [];
+  private readonly bgLayer: HTMLElement;
+  private readonly bgBtn: HTMLButtonElement;
+  private readonly imgBtn: HTMLButtonElement;
   private model: RibbonModel | null = null;
   private readonly titleEl: HTMLElement;
   private readonly subEl: HTMLElement;
@@ -459,8 +467,17 @@ export class PlayStage {
       tg('met', '♩ Metrónomo', 'Metrónomo: clic y pulso en la tab'),
     ];
     this.optEls = { tg: tgs, vol, sub: sub.input, countIn: countIn.input };
+    this.bgBtn = button('', 'tc-tg', 'Fondo con foto de la banda: velo oscuro, foto arriba, duotono o ninguno', () => {
+      this.opts.bg = (this.opts.bg + 1) % 4;
+      this.applyOptions(true);
+    });
+    this.imgBtn = button('📷', 'tc-tg', 'Cambiar la foto', () => {
+      this.opts.bgImg = (this.opts.bgImg + 1) % Math.max(1, this.backdrops.length);
+      this.applyOptions(true);
+    });
+    this.bgLayer = el('div', { className: 'tc-bgl', attrs: { 'aria-hidden': 'true' } });
     const metpanel = el('span', { className: 'tc-metpanel' }, [vol, sub.label, countIn.label]);
-    const opts = el('div', { className: 'tc-opts' }, [...tgs, metpanel]);
+    const opts = el('div', { className: 'tc-opts' }, [...tgs, this.bgBtn, this.imgBtn, metpanel]);
     this.listen = el('a', {
       className: 'tc-listen',
       text: 'Buscar la canción en YouTube',
@@ -553,7 +570,7 @@ export class PlayStage {
       this.root.nextElementSibling?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
 
-    this.root = el('section', { className: 'tc' }, [head, strip, ruleRow, this.ribBox, foot, more, this.cnt, this.listen]);
+    this.root = el('section', { className: 'tc' }, [this.bgLayer, head, strip, ruleRow, this.ribBox, foot, more, this.cnt, this.listen]);
     this.applyOptions(false);
     this.setSpeed(1);
 
@@ -652,6 +669,16 @@ export class PlayStage {
     this.root.classList.toggle('no-chords', !o.chords);
     this.root.classList.toggle('no-fingers', !o.fingers);
     this.root.classList.toggle('met-on', o.met);
+    const hasPhoto = this.backdrops.length > 0;
+    const bg = hasPhoto ? o.bg : 0;
+    this.root.classList.remove('bg-1', 'bg-2', 'bg-3', 'bg-dark');
+    if (bg > 0) this.root.classList.add(`bg-${bg}`);
+    if (bg === 1 || bg === 3) this.root.classList.add('bg-dark');
+    const url = hasPhoto ? this.backdrops[o.bgImg % this.backdrops.length] : '';
+    this.bgLayer.style.backgroundImage = url ? `url("${url}")` : '';
+    this.bgBtn.textContent = `Fondo: ${['no', 'velo', 'arriba', 'color'][bg]}`;
+    this.bgBtn.hidden = !hasPhoto;
+    this.imgBtn.hidden = !hasPhoto || this.backdrops.length < 2;
     for (const b of this.optEls.tg) {
       const on = Boolean(o[b.dataset.k as 'chords' | 'fingers' | 'met']);
       b.classList.toggle('on', on);
@@ -661,6 +688,12 @@ export class PlayStage {
       saveStageOptions(o);
       this.h.options({ ...o });
     }
+  }
+
+  /** Photos of the band for the background (empty: no background). */
+  setBackdrops(urls: string[]): void {
+    this.backdrops = urls;
+    this.applyOptions(false);
   }
 
   setSong(title: string, sub: string): void {
