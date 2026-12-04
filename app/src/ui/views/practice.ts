@@ -13,7 +13,8 @@ import { SongClock } from '../practice/songClock';
 import { buildRibbonModel, type RibbonModel } from '../../practice/ribbonModel';
 import { difficultyPill, el, type AppContext, type ViewHandle } from '../shared';
 import { ensureBundledAudio } from '../../library/builtin/audio';
-import { cifraVersionData, setCifraVersion, type CifraVersionData } from '../../library/cifraImport';
+import { BUILTIN_CIFRAS } from '../../library/builtin/cifras';
+import { cifraVersionData, importCifra, setCifraVersion, type CifraVersionData } from '../../library/cifraImport';
 import type {
   AttemptRecord,
   EventResult,
@@ -25,7 +26,7 @@ import type {
   StemKind,
 } from '../../core/contracts';
 import { perfMsToCtx } from '../../core/clock';
-import { capoLabel, CIFRA_TEX_MARK, isChordToken, tuningInstructions } from '../../library/cifra';
+import { capoLabel, CIFRA_TEX_MARK, isChordToken, parseCifra, tuningInstructions } from '../../library/cifra';
 import { difficultyKey, getManualRating, setManualRating, withManualRating } from '../../library/difficultyOverride';
 import { addAttempt, addRecording, db, getSong, listAttempts, newSongRecord, setAttemptRecording, touchSong } from '../../db';
 import { Metronome, type Accent, type FollowPosition, type GridBeat } from '../../audio/metronome';
@@ -314,6 +315,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     play: () => void onPlayClick(),
     restart: () => restartFromTop(),
     repeat: () => toggleRepeatBar(),
+    audio: (on) => chooseAudio(on, true),
     seekBar: (bar) => seekToBar(bar),
     seekTick: (tick) => seekToTick(tick),
     speed: (v) => {
@@ -719,6 +721,17 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       showEmpty('Esa canción ya no está en la biblioteca.');
       return;
     }
+    // Built-in songs: if the app's sheet changed since it was saved, the saved one is updated
+    // (the same song id, attempts and files are kept; the tab is rebuilt).
+    try {
+      const b = rec.cifra?.builtinId ? BUILTIN_CIFRAS.find((x) => x.id === rec?.cifra?.builtinId) : undefined;
+      if (b && rec.cifra && parseCifra(b.text, { title: b.title, artist: b.artist }).text !== rec.cifra.text) {
+        await importCifra({ raw: b.text, title: b.title, artist: b.artist, url: b.url, builtinId: b.id });
+        rec = (await getSong(id)) ?? rec;
+      }
+    } catch {
+      // Keep the saved sheet.
+    }
     // Built-in songs with a bundled recording get it the first time they are opened.
     try {
       if (rec.cifra?.builtinId && (await ensureBundledAudio(id))) rec = (await getSong(id)) ?? rec;
@@ -978,6 +991,9 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
         : chordDefault
           ? lastChordMode()
           : 'play';
+    // Chord sheets: the recording is a switch ("Escuchar la canción"); the choice is remembered, and
+    // without one it plays only when listening (with the mic on, the recording would be heard as playing).
+    if (hasAudio && hasTab && c.song.cifra !== undefined && !c.isExercise) useAudio = audioWanted(mode);
     modeSelect.value = mode;
     for (const o of Array.from(modeSelect.options)) o.disabled = !hasTab && o.value !== 'listen';
     heatOn = false;
@@ -997,7 +1013,8 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     renderCifra(c.isExercise ? null : c.song);
     aboutBody.replaceChildren(el('p', { className: 'muted', text: 'Cargando…' }));
     sourceField.hidden = !(hasTab && hasAudio);
-    sourceSelect.value = 'audio';
+    sourceSelect.value = useAudio ? 'audio' : 'synth';
+    stage.setAudio(hasTab && hasAudio && c.song.cifra !== undefined && !c.isExercise, useAudio);
     wrap.hidden = !hasTab;
     aoPanel.hidden = hasTab;
     trackField.hidden = !hasTab;
@@ -1643,6 +1660,22 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     }, 300);
   });
 
+  const AUDIO_PREF_KEY = 'tabbithop.escucharCancion';
+
+  /** Whether the recording should play: the saved choice, else only in "Escuchar y seguir". */
+  function audioWanted(m: Mode): boolean {
+    const pref = localStorage.getItem(AUDIO_PREF_KEY);
+    return pref === 'on' ? true : pref === 'off' ? false : m === 'listen';
+  }
+
+  /** The "Escuchar la canción" switch (explicit = the user pressed it: remember the choice). */
+  function chooseAudio(on: boolean, explicit: boolean): void {
+    if (explicit) localStorage.setItem(AUDIO_PREF_KEY, on ? 'on' : 'off');
+    if (!hasAudio || !content) return;
+    sourceSelect.value = on ? 'audio' : 'synth';
+    sourceSelect.dispatchEvent(new Event('change'));
+  }
+
   sourceSelect.addEventListener('change', () => {
     const wantAudio = sourceSelect.value === 'audio';
     if (wantAudio === useAudio || !content) return;
@@ -1659,6 +1692,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       .catch((err) => setError(`No se pudo cambiar de fuente: ${errText(err)}`));
     syncPanel.hidden = !(hasTab && hasAudio && useAudio);
     muteSynth.label.hidden = useAudio;
+    stage.setAudio(hasTab && hasAudio && song?.cifra !== undefined && !content.isExercise, useAudio);
   });
 
   muteSynth.input.addEventListener('change', () => applyMuteSynth());
@@ -1667,6 +1701,9 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     stopAll(false);
     mode = modeSelect.value as Mode;
     if (song?.cifra && (mode === 'wait' || mode === 'play' || mode === 'listen')) localStorage.setItem('tabbithop.modoCifra', mode);
+    if (hasAudio && hasTab && song?.cifra !== undefined && !content?.isExercise && localStorage.getItem(AUDIO_PREF_KEY) === null) {
+      chooseAudio(audioWanted(mode), false);
+    }
     trainer = null;
     overlay.clearMarks();
     overlay.showCurrent(null);

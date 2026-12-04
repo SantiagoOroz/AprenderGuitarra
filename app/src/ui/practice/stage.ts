@@ -42,6 +42,8 @@ export interface StageHandlers {
   play(): void;
   restart(): void;
   repeat(): void;
+  /** The song's recording on (true) or off (false): the button "Escuchar la canción". */
+  audio(on: boolean): void;
   seekBar(bar: number): void;
   /** Seek to an exact position (progress bar). */
   seekTick(tick: number): void;
@@ -377,6 +379,7 @@ export class PlayStage {
   private readonly listen: HTMLAnchorElement;
   private readonly playBtn: HTMLButtonElement;
   private readonly repeatBtn: HTMLButtonElement;
+  private readonly audioBtn: HTMLButtonElement;
   private readonly speedSeg: HTMLElement;
   private readonly speedRange: HTMLInputElement;
   private readonly speedVal: HTMLElement;
@@ -444,9 +447,16 @@ export class PlayStage {
       attrs: { target: '_blank', rel: 'noopener noreferrer', title: 'Se abre YouTube en otra pestaña' },
     });
     this.listen.hidden = true;
+    this.audioBtn = button('♫ Escuchar la canción', 'tc-audio', 'Suena la grabación de la canción (apagada: suena solo el acompañamiento)', () => {
+      const on = this.audioBtn.getAttribute('aria-pressed') !== 'true';
+      this.setAudio(true, on);
+      h.audio(on);
+    });
+    this.audioBtn.hidden = true;
     const head = el('header', { className: 'tc-head' }, [
       back,
       el('div', { className: 'tc-titles' }, [this.titleEl, this.subEl]),
+      this.audioBtn,
       this.modeSlot,
       opts,
     ]);
@@ -490,7 +500,7 @@ export class PlayStage {
 
     // transport
     this.playBtn = button('▶', 'tc-play', 'Reproducir (barra espaciadora)', () => h.play());
-    this.repeatBtn = button('⟲ Repetir', 'tc-ib', 'Repetir este compás en bucle', () => h.repeat());
+    this.repeatBtn = button('⟲ Repetir', 'tc-ib', 'Repetir en bucle el compás en el que estás', () => h.repeat());
     this.progLoop = el('i', { className: 'loop' });
     this.progHeat = el('span', { className: 'heat' });
     this.progFill = el('i', { className: 'fill' });
@@ -597,6 +607,14 @@ export class PlayStage {
     this.prog.setAttribute('aria-valuenow', String(Math.round(pct)));
     const m = this.model;
     if (m && m.bars.length > 0) this.prog.setAttribute('aria-valuetext', `Compás ${barAt(m.bars, tick) + 1} de ${m.bars.length}`);
+  }
+
+  /** Shows the "Escuchar la canción" switch (only when the song has a recording) and its state. */
+  setAudio(available: boolean, on: boolean): void {
+    this.audioBtn.hidden = !available;
+    this.audioBtn.setAttribute('aria-pressed', String(on));
+    this.audioBtn.classList.toggle('on', on);
+    this.audioBtn.textContent = on ? '♫ Escuchar la canción: sí' : '♫ Escuchar la canción';
   }
 
   /** Small link at the bottom of the screen to look the song up on YouTube (null hides it). */
@@ -790,10 +808,10 @@ export class PlayStage {
     this.repeatBtn.classList.toggle('on', range !== null);
     this.repeatBtn.textContent = range
       ? range.from === range.to
-        ? `⟲ Compás ${range.from + 1}`
-        : `⟲ ${range.from + 1}–${range.to + 1}`
+        ? `⟲ Repitiendo el compás ${range.from + 1} ✕`
+        : `⟲ Repitiendo ${range.from + 1}–${range.to + 1} ✕`
       : '⟲ Repetir';
-    this.repeatBtn.title = range ? 'Quitar el bucle' : 'Repetir este compás en bucle';
+    this.repeatBtn.title = range ? 'Dejar de repetir y seguir con toda la canción' : 'Repetir en bucle el compás en el que estás';
     const m = this.model;
     const total = m?.totalTicks ?? 0;
     if (!m || !range || total <= 0 || !m.bars[range.from] || !m.bars[range.to]) {
