@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3 · Cascada — Tocar con tab real</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--navy:#1E2A4A;--tang:#FF7A2F;--sun:#FFD166;--mint:#3CCB8F;--amb:#FFB020;--bad:#FF5A4F;--cream:#FFF7EC;--mut:#9AA4C4}
+html,body{height:100%}
+body{font:14px Inter,system-ui,sans-serif;color:var(--cream);background:radial-gradient(90% 80% at 50% 0,#22305c,#0D1429 70%);display:grid;grid-template-columns:300px 1fr 300px;grid-template-rows:auto 1fr auto;gap:0 20px;padding:0 26px;overflow:hidden}
+header{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:18px 0 8px}
+.back{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:var(--cream);border-radius:12px;padding:8px 14px;font-weight:700;cursor:pointer}
+h1{font:800 22px 'Bricolage Grotesque';letter-spacing:-.02em}.sub{color:var(--mut);font-size:13px}
+.col{display:flex;flex-direction:column;gap:14px;padding-top:8px}
+.glass{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);border-radius:22px;padding:16px 18px}
+.glass small{font:700 11px Inter;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+.big{font:800 96px/1 'Bricolage Grotesque';letter-spacing:-.06em;color:var(--sun);text-shadow:0 0 40px rgba(255,209,102,.3)}
+.nx{font:800 38px 'Bricolage Grotesque';opacity:.5;letter-spacing:-.04em}
+.hopb{text-align:center}.hopb .hp{display:inline-block;animation:b var(--bd,.85s) ease-in-out infinite}@keyframes b{50%{transform:translateY(-10px)}}
+.stage{position:relative;overflow:hidden;border-radius:26px 26px 0 0;background:linear-gradient(rgba(255,255,255,.03),rgba(255,255,255,.07));border:1px solid rgba(255,255,255,.1);border-bottom:0;
+  -webkit-mask-image:linear-gradient(transparent,#000 14%);mask-image:linear-gradient(transparent,#000 14%)}
+#cv{width:100%;height:100%;display:block}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat div{text-align:center}.stat b{display:block;font:800 40px 'Bricolage Grotesque';font-variant-numeric:tabular-nums}
+.pct.good{color:var(--mint)}
+.ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.play{width:60px;height:60px;border-radius:20px;border:0;background:var(--tang);color:var(--navy);font-size:22px;cursor:pointer;box-shadow:0 5px 0 #C24A0C,0 0 26px rgba(255,122,47,.4)}.play:active{transform:translateY(3px);box-shadow:0 2px 0 #C24A0C}
+.ib{height:42px;padding:0 12px;border-radius:13px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:var(--cream);font-weight:700;cursor:pointer}
+.seg{display:flex;gap:3px;background:rgba(0,0,0,.3);border-radius:12px;padding:3px}.seg button{border:0;background:none;padding:8px 10px;border-radius:9px;font-weight:700;cursor:pointer;color:var(--mut)}.seg button.on{background:var(--cream);color:var(--navy)}
+footer{grid-column:1/-1;padding:16px 8vw 30px;color:var(--cream)}
+.rail{display:flex;gap:4px;margin-top:22px}.rail i{flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.14);cursor:pointer}.rail i.p{background:rgba(255,255,255,.4)}.rail i.now{background:var(--tang)}
+</style></head>
+<body>
+<header><button class="back">◂ Canciones</button><div><h1 id="t"></h1><div class="sub" id="a"></div></div></header>
+<aside class="col">
+  <div class="glass"><small>Ahora</small><div class="big" id="chord">A</div><small>Luego</small><div class="nx" id="nx">D</div></div>
+  <div class="glass hopb"><div class="hp" id="hop"></div></div>
+</aside>
+<section class="stage"><svg id="cv"></svg></section>
+<aside class="col">
+  <div class="glass stat"><div><b class="pct good" id="pct">100%</b><small>Aciertos</small></div><div><b id="streak">0</b><small>Racha</small></div></div>
+  <div class="glass ctl"><button class="ib" id="restart">⏮</button><button class="play" id="play">❚❚</button><button class="ib">⟲</button><div class="seg" id="speed"><button>50%</button><button>75%</button><button class="on">100%</button></div></div>
+  <div class="glass"><small>Rasgueo de este compás</small><div id="strumrow" style="display:flex;gap:6px;margin-top:10px"></div></div>
+  <div class="glass"><div class="rail" id="rail" style="margin:0"></div><div class="sub" id="bn" style="margin-top:8px"></div></div>
+</aside>
+<footer><div id="rule" style="color:var(--cream)"></div></footer>
+<script src="comun.js"></script><script src="tab.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+$('t').textContent=SONG.title;$('a').textContent=SONG.artist+' · '+SONG.bpm+' bpm';
+const NAMES=['Mi','La','Re','Sol','Si','mi'];const LW=92,PPB=150,NS='http://www.w3.org/2000/svg';
+const cv=$('cv');let W=0,H=0,HIT=0,X0=0;
+const laneX=s=>X0+(6-s)*LW+LW/2; // 6ª a la izquierda
+const total=SONG.bars.length*4;
+let gHTML='<defs><filter id="gl"><feGaussianBlur stdDeviation="6"/></filter></defs><g id="lanes"></g><g id="world"></g><g id="hit"></g><g id="fx"></g>';
+cv.innerHTML=gHTML;
+function build(){
+  W=cv.clientWidth;H=cv.clientHeight;HIT=H*.74;X0=(W-6*LW)/2-34;
+  let l='';
+  for(let s=1;s<=6;s++){const x=laneX(s);l+=`<line x1="${x}" x2="${x}" y1="0" y2="${H}" stroke="rgba(255,247,236,.55)" stroke-width="${1.2+ (6-s)*0 + (s>3?0:0)+ (7-s)*.18}"/>`}
+  $('lanes').innerHTML=l;
+  let w='';
+  SONG.bars.forEach((b,i)=>{const y=-i*4*PPB;w+=`<g transform="translate(0,${y})"><line x1="${X0}" x2="${X0+6*LW}" y1="0" y2="0" stroke="rgba(255,247,236,.4)" stroke-width="2"/><text x="${X0-16}" y="-10" text-anchor="end" font-family="Bricolage Grotesque" font-weight="800" font-size="40" fill="#FFD166" letter-spacing="-2">${b.c}</text></g>`});
+  EV.forEach(e=>{const y=-e.t*PPB;
+    if(e.strum)w+=`<text id="st${e.i}" x="${X0+6*LW+34}" y="${y+11}" text-anchor="middle" font-family="Bricolage Grotesque" font-weight="800" font-size="34" fill="#9AA4C4">${ARROW[e.strum]}</text>`;
+    e.notes.forEach(([s,f],k)=>w+=`<g class="nn" id="n${e.i}_${k}" style="transform-box:fill-box;transform-origin:center"><rect x="${laneX(s)-30}" y="${y-19}" width="60" height="38" rx="13" fill="#FFF7EC"/><text x="${laneX(s)}" y="${y+1}" text-anchor="middle" dominant-baseline="central" font-family="Bricolage Grotesque" font-weight="800" font-size="26" fill="#1E2A4A">${f}</text></g>`)});
+  /* sin esto, los compases tras el final no existen: repetimos el primero para ver "lo que viene" al cerrar el bucle */
+  $('world').innerHTML=w;
+  $('hit').innerHTML=`<rect x="${X0-12}" y="${HIT-6}" width="${6*LW+24}" height="12" rx="6" fill="#FFF7EC" opacity=".95"/><rect x="${X0-12}" y="${HIT-6}" width="${6*LW+24}" height="12" rx="6" fill="#FF7A2F" filter="url(#gl)" opacity=".7"/>`+
+   [1,2,3,4,5,6].map(s=>`<text x="${laneX(s)}" y="${HIT+44}" text-anchor="middle" font-family="Inter" font-weight="700" font-size="15" fill="#9AA4C4">${NAMES[6-s]}</text>`).join('');
+}
+build();addEventListener('resize',build);
+$('hop').innerHTML=hop('joy',90);
+const upd=timingRule($('rule'),{range:110});
+$('rail').innerHTML=SONG.bars.map((_,i)=>`<i data-i="${i}"></i>`).join('');$('rail').onclick=e=>{if(e.target.dataset.i)Clock.seekBar(+e.target.dataset.i)};
+$('play').onclick=()=>{$('play').textContent=Clock.toggle()?'❚❚':'▶'};$('restart').onclick=()=>Clock.restart();
+[...$('speed').children].forEach((b,i)=>b.onclick=()=>{Clock.setSpeed([.5,.75,1][i]);[...$('speed').children].forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+const COL={good:'#3CCB8F',early:'#FFB020',late:'#FFB020',wrong:'#FF5A4F'};
+let hits=0,ok=0,streak=0;
+Fb.on(ev=>{upd(ev);hits++;if(ev.r==='good'){ok++;streak++}else if(ev.r==='wrong')streak=0;else streak++;
+  $('pct').textContent=Math.round(ok/hits*100)+'%';$('streak').textContent=streak;
+  ev.notes.forEach(([s],k)=>{const n=document.getElementById(`n${ev.i}_${k}`);if(n){n.animate([{transform:'scale(1.5)'},{transform:'scale(1)'}],{duration:260})}
+    const c=document.createElementNS(NS,'circle');c.setAttribute('cx',laneX(s));c.setAttribute('cy',HIT);c.setAttribute('r',20);c.setAttribute('fill','none');c.setAttribute('stroke',COL[ev.r]);c.setAttribute('stroke-width',6);$('fx').appendChild(c);
+    c.animate([{transform:'scale(.6)',opacity:1},{transform:'scale(2.6)',opacity:0}],{duration:520}).onfinish=()=>c.remove();c.style.transformOrigin=`${laneX(s)}px ${HIT}px`;
+    if(ev.r==='early'||ev.r==='late'){const t=document.createElementNS(NS,'text');t.setAttribute('x',laneX(s)+(ev.r==='early'?-44:44));t.setAttribute('y',HIT+9);t.setAttribute('text-anchor','middle');t.setAttribute('font-size','30');t.setAttribute('font-weight','800');t.setAttribute('fill',COL[ev.r]);t.textContent=ev.r==='early'?'◂':'▸';$('fx').appendChild(t);t.animate([{opacity:1},{opacity:0}],{duration:700}).onfinish=()=>t.remove()}});
+  $('hop').innerHTML=hop(ev.r==='wrong'?'hmm':ev.r==='good'?'joy':'idle',90);
+});
+let lb=-1,lp=0;
+Clock.on(s=>{
+  if(s.pos<lp-1){hits=ok=streak=0;$('pct').textContent='100%';$('streak').textContent=0}lp=s.pos;
+  $('world').setAttribute('transform',`translate(0,${HIT+s.pos*PPB})`);
+  EV.forEach(e=>{const done=s.pos>=e.t+.08;e.notes.forEach((_,k)=>{const n=document.getElementById(`n${e.i}_${k}`);const r=n.firstChild;r.setAttribute('fill',done?COL[e.r]:'#FFF7EC');n.lastChild.setAttribute('fill',done&&e.r!=='early'&&e.r!=='late'?'#fff':'#1E2A4A')});
+    const st=document.getElementById('st'+e.i);if(st)st.setAttribute('fill',Math.abs(s.pos-e.t)<.12?'#FF7A2F':done?'#5b6586':'#9AA4C4')});
+  $('hop').style.setProperty('--bd',(60/SONG.bpm/s.speed)+'s');
+  if(s.bar!==lb){lb=s.bar;$('chord').textContent=SONG.bars[s.bar].c;$('nx').textContent=SONG.bars[(s.bar+1)%SONG.bars.length].c;
+    $('bn').textContent=`compás ${s.bar+1} de ${SONG.bars.length}`;[...$('rail').children].forEach((d,i)=>d.className=i<s.bar?'p':i===s.bar?'now':'');
+    $('strumrow').innerHTML=s.bar<4?STRUM_SLOTS.map(([,d])=>`<b style="flex:1;text-align:center;background:rgba(255,255,255,.08);border-radius:10px;padding:8px 0;font:800 22px 'Bricolage Grotesque'">${ARROW[d]}</b>`).join(''):'<span class="sub">Notas sueltas: sin rasgueo</span>'}
+  if(s.bar<4)[...$('strumrow').children].forEach((b,i)=>{const on=Math.abs(s.pos-s.bar*4-STRUM_SLOTS[i][0]/2)<.2;b.style.background=on?'#FF7A2F':'rgba(255,255,255,.08)';b.style.color=on?'#1E2A4A':''});
+});
+</script></body></html>

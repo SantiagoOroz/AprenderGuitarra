@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2 · Páginas — Tocar con tab real</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--navy:#1E2A4A;--tang:#FF7A2F;--tang-d:#C24A0C;--mint:#3CCB8F;--amb:#FFB020;--bad:#E5483E;--bg:#FFF7EC;--line:#F0E2CE;--muted:#5C6683}
+html,body{height:100%}
+body{font:14px Inter,system-ui,sans-serif;color:var(--navy);background:var(--bg);display:grid;grid-template-columns:1fr 360px;grid-template-rows:auto 1fr;gap:0 22px;padding:0 26px 22px;overflow:hidden}
+header{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:18px 0 14px}
+.back{border:2px solid var(--line);background:#fff;border-radius:14px;padding:8px 14px;font-weight:700;cursor:pointer;color:var(--navy);box-shadow:0 3px 0 var(--line)}
+h1{font:800 24px 'Bricolage Grotesque';letter-spacing:-.03em}.sub{color:var(--muted);font-size:13px}
+.page{background:#fff;border:2px solid var(--line);border-radius:24px;padding:20px 22px;display:flex;flex-direction:column;min-height:0;box-shadow:0 14px 30px -24px rgba(30,42,74,.5)}
+.page h2{font:italic 600 26px Georgia,serif;text-align:center}.page .sb{text-align:center;color:var(--muted);font-family:Georgia,serif;font-size:15px;margin-bottom:6px}
+#sheet{width:100%;flex:1;min-height:0}
+.side{display:flex;flex-direction:column;gap:14px;min-height:0}
+.card{background:#fff;border:2px solid var(--line);border-radius:22px;padding:14px 16px}
+.card small{font:700 11px Inter;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.nowc{display:flex;align-items:center;gap:14px}.nowc .c{font:800 72px/1 'Bricolage Grotesque';letter-spacing:-.05em}
+.nowc .st{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;max-width:150px;justify-content:flex-end}
+.nowc .st b{width:30px;height:34px;display:grid;place-items:center;border-radius:9px;background:var(--bg);border:2px solid var(--line);font:800 20px 'Bricolage Grotesque';color:var(--muted)}
+.nowc .st b.on{background:var(--tang);border-color:var(--tang);color:var(--navy);transform:translateY(-3px)}
+#zoom{width:100%;display:block;margin-top:4px}
+.gauge{text-align:center}.gauge svg{width:100%;max-width:300px}
+.glbl{font:800 20px 'Bricolage Grotesque'}
+.ctl{display:flex;align-items:center;gap:10px}
+.play{width:60px;height:60px;border-radius:20px;border:0;background:var(--tang);color:var(--navy);font-size:22px;cursor:pointer;box-shadow:0 5px 0 var(--tang-d)}.play:active{transform:translateY(3px);box-shadow:0 2px 0 var(--tang-d)}
+.ib{height:42px;padding:0 12px;border-radius:13px;border:2px solid var(--line);background:#fff;font-weight:700;cursor:pointer;color:var(--navy)}
+.seg{display:flex;gap:3px;background:var(--bg);border-radius:12px;padding:3px}.seg button{border:0;background:none;padding:8px 10px;border-radius:9px;font-weight:700;cursor:pointer;color:var(--muted)}.seg button.on{background:var(--navy);color:#fff}
+.sl{stroke:#3a4260;stroke-opacity:.6;stroke-width:1.3}.bl{stroke:#1E2A4A;stroke-width:2}
+.fb{fill:#fff}.ft{font:700 19px 'Bricolage Grotesque';text-anchor:middle;dominant-baseline:central;fill:var(--navy)}
+.n.good .fb{fill:var(--mint)}.n.early .fb,.n.late .fb{fill:var(--amb)}.n.wrong .fb{fill:var(--bad)}
+.n.good .ft,.n.wrong .ft{fill:#fff}
+.n .fb{transition:fill .06s}
+.n{transform-box:fill-box;transform-origin:center}
+.n.pop{animation:pop .28s ease-out}@keyframes pop{0%{transform:scale(1.55)}100%{transform:scale(1)}}
+.cn{font:800 26px 'Bricolage Grotesque';fill:var(--navy);letter-spacing:-.03em}
+.ar{font:800 20px 'Bricolage Grotesque';fill:#9aa3bd;text-anchor:middle}.ar.on{fill:var(--tang-d)}
+.curband{fill:rgba(255,122,47,.13)}
+#curs{stroke:var(--tang);stroke-width:4;stroke-linecap:round}
+.mk{font:800 14px Inter;fill:var(--navy)}
+</style></head>
+<body>
+<header><button class="back">◂ Canciones</button><div><h1 id="t"></h1><div class="sub" id="a"></div></div></header>
+<section class="page"><h2 id="t2"></h2><div class="sb" id="a2"></div><svg id="sheet" viewBox="0 0 1180 830" preserveAspectRatio="xMidYMid meet"></svg></section>
+<aside class="side">
+  <div class="card"><small>Ahora</small><div class="nowc"><div class="c" id="chord">A</div><div class="st" id="strum"></div></div></div>
+  <div class="card"><small>Compás que viene</small><svg id="zoom" viewBox="0 0 330 190"></svg></div>
+  <div class="card gauge"><svg viewBox="0 0 300 150"><path d="M25 140 A125 125 0 0 1 275 140" fill="none" stroke="#F0E2CE" stroke-width="18" stroke-linecap="round"/><path id="gz" d="" fill="none" stroke="#3CCB8F" stroke-width="18" stroke-linecap="round"/><g id="needle" style="transform-origin:150px 140px;transition:transform .12s cubic-bezier(.3,1.6,.5,1)"><line x1="150" y1="140" x2="150" y2="42" stroke="#1E2A4A" stroke-width="5" stroke-linecap="round"/><circle cx="150" cy="140" r="9" fill="#FF7A2F"/></g><text x="22" y="148" font-size="11" font-weight="700" fill="#5C6683" font-family="Inter">PRONTO</text><text x="278" y="148" font-size="11" font-weight="700" fill="#5C6683" text-anchor="end" font-family="Inter">TARDE</text></svg><div class="glbl" id="glbl">·</div></div>
+  <div class="card ctl"><button class="ib" id="restart">⏮</button><button class="play" id="play">❚❚</button><div class="seg" id="speed"><button>50%</button><button>75%</button><button class="on">100%</button></div><button class="ib">⟲</button></div>
+</aside>
+<script src="comun.js"></script><script src="tab.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+$('t').textContent=$('t2').textContent=SONG.title;$('a').textContent=SONG.artist+' · '+SONG.bpm+' bpm';$('a2').textContent='Guitarra · afinación estándar';
+const L=7;
+/* dibuja un compás: devuelve svg. big=true para la tarjeta de zoom */
+function barSVG(bi,x0,w,y0,gap,o={}){
+  const b=SONG.bars[bi];let s='';
+  for(let k=1;k<=6;k++)s+=`<line class="sl" x1="${x0}" x2="${x0+w}" y1="${y0+(k-1)*gap}" y2="${y0+(k-1)*gap}"/>`;
+  s+=`<line class="bl" x1="${x0}" x2="${x0}" y1="${y0}" y2="${y0+5*gap}"/><line class="bl" x1="${x0+w}" x2="${x0+w}" y1="${y0}" y2="${y0+5*gap}"/>`;
+  s+=`<text class="cn" x="${x0+8}" y="${y0-34}">${b.c}</text>`;
+  EV.filter(e=>e.bar===bi).forEach(e=>{
+    const x=x0+20+((e.t-bi*4)/4)*(w-40);
+    if(e.strum)s+=`<text class="ar" id="${o.id?'ar'+e.i:''}" x="${x}" y="${y0-12}">${ARROW[e.strum]}</text>`;
+    e.notes.forEach(([st,f],k)=>{const y=y0+(st-1)*gap,r=gap*.46;
+      s+=`<g class="n" ${o.id?`id="n${e.i}_${k}"`:''}><rect class="fb" x="${x-r}" y="${y-r}" width="${2*r}" height="${2*r}" rx="${r*.5}"/><text class="ft" x="${x}" y="${y}" style="font-size:${gap*.78}px">${f}</text></g>`});
+  });
+  return s;
+}
+let sh='';
+SONG.bars.forEach((_,i)=>{const sys=Math.floor(i/2),col=i%2,w=560,x0=20+col*(w+20),y0=100+sys*190;
+  sh+=`<rect class="curband" id="band${i}" x="${x0}" y="${y0-50}" width="${w}" height="${5*28+76}" rx="10" opacity="0"/>`+barSVG(i,x0,w,y0,28,{id:1});});
+sh+='<line id="curs" x1="0" x2="0" y1="0" y2="0"/>';
+$('sheet').innerHTML=sh;
+const upd=(ev)=>{
+  $('glbl').textContent=ev.r==='wrong'?'Nota distinta':ev.r==='good'?'¡Justo!':ev.r==='early'?'Un poco pronto':'Un poco tarde';
+  const a=ev.r==='wrong'?0:Math.max(-75,Math.min(75,ev.ms*.62));
+  $('needle').style.transform=`rotate(${a}deg)`;
+  $('glbl').style.color=ev.r==='good'?'#1F8F60':ev.r==='wrong'?'#E5483E':'#A86A00';
+};
+/* zona verde de la aguja: ±40 ms */
+(function(){const c=(deg)=>{const r=deg*Math.PI/180;return [150+125*Math.sin(r),140-125*Math.cos(r)]};const [x1,y1]=c(-25),[x2,y2]=c(25);$('gz').setAttribute('d',`M${x1} ${y1} A125 125 0 0 1 ${x2} ${y2}`)})();
+$('play').onclick=()=>{$('play').textContent=Clock.toggle()?'❚❚':'▶'};$('restart').onclick=()=>Clock.restart();
+[...$('speed').children].forEach((b,i)=>b.onclick=()=>{Clock.setSpeed([.5,.75,1][i]);[...$('speed').children].forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+Fb.on(ev=>{upd(ev);ev.notes.forEach((_,k)=>{const n=$(`n${ev.i}_${k}`);n.classList.remove('pop');void n.getBoundingClientRect();n.classList.add('pop')})});
+let lb=-1;
+Clock.on(s=>{
+  EV.forEach(e=>{const done=s.pos>=e.t+.08;e.notes.forEach((_,k)=>{const n=$(`n${e.i}_${k}`);const pop=n.classList.contains('pop')&&done;n.setAttribute('class','n'+(done?' '+e.r:'')+(pop?' pop':''))});
+    const a=$('ar'+e.i);if(a)a.setAttribute('class','ar'+(Math.abs(s.pos-e.t)<.14?' on':''))});
+  const sys=Math.floor(s.bar/2),col=s.bar%2,w=560,x0=20+col*(w+20),y0=100+sys*190;
+  const cx=x0+20+(s.barFrac)*(w-40);
+  const c=$('curs');c.setAttribute('x1',cx);c.setAttribute('x2',cx);c.setAttribute('y1',y0-26);c.setAttribute('y2',y0+5*28+14);
+  if(s.bar!==lb){lb=s.bar;
+    SONG.bars.forEach((_,i)=>$('band'+i).setAttribute('opacity',i===s.bar?1:0));
+    $('chord').textContent=SONG.bars[s.bar].c;
+    const nb=(s.bar+1)%SONG.bars.length;
+    $('zoom').innerHTML=barSVG(nb,12,306,64,22);
+    $('strum').innerHTML=STRUM_SLOTS.map(([sl,d],i)=>`<b data-i="${i}">${s.bar<4?ARROW[d]:'·'}</b>`).join('');
+  }
+  if(s.bar<4)[...$('strum').children].forEach((b,i)=>b.classList.toggle('on',Math.abs(s.pos-s.bar*4-STRUM_SLOTS[i][0]/2)<.2));
+});
+</script></body></html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1 · Cinta — Tocar con tab real</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--navy:#1E2A4A;--tang:#FF7A2F;--tang-d:#C24A0C;--peach:#FFE6D1;--mint:#3CCB8F;--amb:#FFB020;--bad:#E5483E;--bg:#FFF7EC;--line:#F0E2CE;--muted:#5C6683}
+html,body{height:100%}
+body{font:14px Inter,system-ui,sans-serif;color:var(--navy);background:var(--bg);display:grid;grid-template-rows:auto auto 1fr auto;overflow:hidden}
+header{display:flex;align-items:center;gap:16px;padding:18px 30px 6px}
+.back{border:2px solid var(--line);background:#fff;border-radius:14px;padding:8px 14px;font-weight:700;cursor:pointer;color:var(--navy);box-shadow:0 3px 0 var(--line)}
+h1{font:800 24px 'Bricolage Grotesque';letter-spacing:-.03em}.sub{color:var(--muted);font-size:13px}
+.chips{margin-left:auto;display:flex;gap:8px}.chip{padding:7px 13px;border-radius:999px;background:#fff;border:1.5px solid var(--line);font-weight:700;font-size:13px}.chip.on{background:var(--tang);border-color:var(--tang);color:var(--navy)}
+.top{display:grid;grid-template-columns:200px 1fr 200px;gap:30px;align-items:center;padding:8px 40px 0}
+.now{display:flex;align-items:center;gap:12px}.now .c{font:800 76px/1 'Bricolage Grotesque';letter-spacing:-.05em}
+.now small{color:var(--muted);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:11px;display:block}
+.next{text-align:right}.next b{font:800 40px/1 'Bricolage Grotesque';letter-spacing:-.04em;opacity:.45}
+.rulebox{padding:4px 0 26px;color:var(--navy)}
+.stagewrap{position:relative;align-self:center}
+#rib{display:block;width:100%;height:380px}
+.fade-l,.fade-r{position:absolute;top:0;bottom:0;width:140px;pointer-events:none}
+.fade-l{left:0;background:linear-gradient(90deg,var(--bg),transparent)}.fade-r{right:0;background:linear-gradient(270deg,var(--bg),transparent)}
+.hopc{position:absolute;left:10px;bottom:6px}
+footer{padding:6px 30px 22px;display:flex;align-items:center;gap:18px;justify-content:center}
+.play{width:62px;height:62px;border-radius:20px;border:0;background:var(--tang);color:var(--navy);font-size:24px;cursor:pointer;box-shadow:0 5px 0 var(--tang-d)}.play:active{transform:translateY(3px);box-shadow:0 2px 0 var(--tang-d)}
+.ib{height:44px;padding:0 14px;border-radius:14px;border:2px solid var(--line);background:#fff;font-weight:700;cursor:pointer;color:var(--navy);box-shadow:0 3px 0 var(--line)}
+.seg{display:flex;gap:4px;background:#fff;border:2px solid var(--line);border-radius:14px;padding:3px}.seg button{border:0;background:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer;color:var(--muted)}.seg button.on{background:var(--navy);color:#fff}
+.rail{display:flex;gap:4px;flex:1;max-width:520px}.rail i{flex:1;height:12px;border-radius:6px;background:var(--line);cursor:pointer}.rail i.p{background:var(--navy);opacity:.35}.rail i.now{background:var(--tang)}
+.sline{stroke:#2a3350;stroke-opacity:.55;stroke-width:1.6}
+.bar{stroke:#2a3350;stroke-width:2.5}
+.n circle{fill:#fff;stroke:var(--navy);stroke-width:2.5;transition:fill .08s}
+.n text{font:800 22px 'Bricolage Grotesque';text-anchor:middle;dominant-baseline:central;fill:var(--navy)}
+.n.good circle{fill:var(--mint);stroke:#16805a}.n.early circle,.n.late circle{fill:var(--amb);stroke:#a86a00}.n.wrong circle{fill:var(--bad);stroke:#8e2a22}
+.n.good text,.n.wrong text{fill:#fff}
+.n.pop{animation:pop .3s ease-out}@keyframes pop{0%{transform:scale(1.5)}100%{transform:scale(1)}}
+.n.wrong.pop{animation:shake .3s}@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.n{transform-box:fill-box;transform-origin:center}
+.n .mk{font:800 15px Inter;fill:var(--navy);display:none}.n.early .mk,.n.late .mk{display:block}
+.st{font:800 24px 'Bricolage Grotesque';fill:var(--navy);text-anchor:middle;opacity:.8}.st.on{fill:var(--tang-d);opacity:1}
+.chl{font:800 34px 'Bricolage Grotesque';fill:var(--navy);letter-spacing:-.04em}
+.chl.next{opacity:.45}
+.zone{fill:rgba(255,122,47,.12)}
+</style></head>
+<body>
+<header><button class="back">◂ Canciones</button><div><h1 id="t"></h1><div class="sub" id="a"></div></div>
+<div class="chips"><span class="chip on">Tocar con la pista</span><span class="chip">Espera la nota</span><span class="chip">Velocidad</span></div></header>
+<div class="top">
+  <div class="now"><div><small>Ahora</small><div class="c" id="chord">A</div></div><div id="hop"></div></div>
+  <div class="rulebox"><div id="rule"></div></div>
+  <div class="next"><small style="color:var(--muted);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:11px;display:block">Luego</small><b id="nx">D</b></div>
+</div>
+<div class="stagewrap"><svg id="rib"></svg><div class="fade-l"></div><div class="fade-r"></div></div>
+<footer>
+  <button class="ib" id="restart">⏮</button><button class="play" id="play">❚❚</button><button class="ib">⟲ Repetir</button>
+  <div class="rail" id="rail"></div>
+  <div class="seg" id="speed"><button>50%</button><button>75%</button><button class="on">100%</button></div><button class="ib">♩ Metrónomo</button>
+</footer>
+<script src="comun.js"></script><script src="tab.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+$('t').textContent=SONG.title;$('a').textContent=SONG.artist+' · '+SONG.bpm+' bpm';
+const PPB=170,Y=s=>110+(s-1)*46,NS='http://www.w3.org/2000/svg';
+const rib=$('rib');let PX=300;
+let g='<defs></defs><rect class="zone" id="zone" x="0" y="96" width="70" height="'+(5*46+28)+'" rx="14"/><g id="world">';
+const total=SONG.bars.length*4;
+for(let s=1;s<=6;s++)g+=`<line class="sline" x1="-200" x2="${total*PPB+3000}" y1="${Y(s)}" y2="${Y(s)}"/>`;
+SONG.bars.forEach((b,i)=>{const x=i*PPB*4;g+=`<line class="bar" x1="${x}" x2="${x}" y1="${Y(1)-4}" y2="${Y(6)+4}"/><text class="chl" id="chl${i}" x="${x+12}" y="62">${b.c}</text>`});
+g+=`<line class="bar" x1="${total*PPB}" x2="${total*PPB}" y1="${Y(1)-4}" y2="${Y(6)+4}"/>`;
+EV.forEach(e=>{const x=e.t*PPB+PPB*.25;
+  if(e.strum)g+=`<text class="st" id="st${e.i}" x="${x}" y="${Y(1)-34}">${ARROW[e.strum]}</text>`;
+  e.notes.forEach(([s,f],k)=>g+=`<g class="n" id="n${e.i}_${k}"><circle cx="${x}" cy="${Y(s)}" r="19"/><text x="${x}" y="${Y(s)}">${f}</text><text class="mk" x="${x+24}" y="${Y(s)-16}" id="mk${e.i}_${k}"></text></g>`)});
+g+='</g><line id="head" x1="0" x2="0" y1="84" y2="'+(Y(6)+30)+'" stroke="#FF7A2F" stroke-width="4" stroke-linecap="round"/>';
+rib.innerHTML=g;
+function layout(){PX=Math.max(180,rib.clientWidth*.2);$('zone').setAttribute('x',PX-6);$('head').setAttribute('x1',PX);$('head').setAttribute('x2',PX);}
+layout();addEventListener('resize',layout);
+$('hop').innerHTML=hop('joy',64);
+const upd=timingRule($('rule'));
+$('rail').innerHTML=SONG.bars.map((_,i)=>`<i data-i="${i}"></i>`).join('');$('rail').onclick=e=>{if(e.target.dataset.i)Clock.seekBar(+e.target.dataset.i)};
+$('play').onclick=()=>{$('play').textContent=Clock.toggle()?'❚❚':'▶'};$('restart').onclick=()=>Clock.restart();
+[...$('speed').children].forEach((b,i)=>b.onclick=()=>{Clock.setSpeed([.5,.75,1][i]);[...$('speed').children].forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+Fb.on(ev=>{
+  upd(ev);
+  ev.notes.forEach((_,k)=>{const n=$(`n${ev.i}_${k}`);n.classList.remove('pop');void n.getBoundingClientRect();n.classList.add('pop');
+    if(ev.r==='early'||ev.r==='late')$(`mk${ev.i}_${k}`).textContent=ev.r==='early'?'◂':'▸'});
+  $('hop').innerHTML=hop(ev.r==='wrong'?'hmm':ev.r==='good'?'joy':'idle',64);
+});
+let lb=-1;
+Clock.on(s=>{
+  $('world').setAttribute('transform',`translate(${PX-s.pos*PPB},0)`);
+  EV.forEach(e=>{const done=s.pos>=e.t+.08;e.notes.forEach((_,k)=>{const n=$(`n${e.i}_${k}`);n.setAttribute('class','n'+(done?' '+e.r:'')+(n.classList.contains('pop')&&done?' pop':''))});
+    const st=$('st'+e.i);if(st)st.setAttribute('class','st'+(Math.abs(s.pos-e.t)<.12?' on':''))});
+  if(s.bar!==lb){lb=s.bar;$('chord').textContent=SONG.bars[s.bar].c;$('nx').textContent=SONG.bars[(s.bar+1)%SONG.bars.length].c;
+    SONG.bars.forEach((_,i)=>{$('chl'+i).setAttribute('class','chl'+(i===(s.bar+1)%SONG.bars.length?' next':''))});
+    [...$('rail').children].forEach((d,i)=>d.className=i<s.bar?'p':i===s.bar?'now':'')}
+});
+</script></body></html>
