@@ -1000,3 +1000,6 @@ body.focus-practice main.container { max-width: none; padding: 0; }
 .tc.bg-2 .tc-lyr .kl { opacity: 0.75; }
 .tc.bg-2 .tc-lyr .kl.now { opacity: 1; }
 .tc.bg-2 .tc-bgl { background-position: center 40%; }
+.tc-bgctl { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.tc-bgctl[hidden] { display: none; }
+.tc-bgctl .tc-tg { background: var(--navy); color: #fff; border-color: var(--navy); cursor: pointer; }

@@ -371,6 +371,8 @@ export class PlayStage {
   readonly statusSlot: HTMLElement;
   /** Shown instead of the ribbon when the song has no tab (audio player). */
   readonly altSlot: HTMLElement;
+  /** Background photo controls (shown in the options below the play screen). */
+  readonly bgControls: HTMLElement;
 
   private opts: StageOptions;
   private backdrops: string[] = [];
@@ -467,17 +469,18 @@ export class PlayStage {
       tg('met', '♩ Metrónomo', 'Metrónomo: clic y pulso en la tab'),
     ];
     this.optEls = { tg: tgs, vol, sub: sub.input, countIn: countIn.input };
-    this.bgBtn = button('', 'tc-tg', 'Fondo con foto de la banda: velo oscuro, foto arriba, duotono o ninguno', () => {
+    this.bgBtn = button('', 'tc-tg on', 'Fondo con foto de la banda: velo oscuro, foto arriba, duotono o ninguno', () => {
       this.opts.bg = (this.opts.bg + 1) % 4;
       this.applyOptions(true);
     });
-    this.imgBtn = button('📷', 'tc-tg', 'Cambiar la foto', () => {
+    this.imgBtn = button('Cambiar foto', 'tc-tg on', 'Cambiar la foto', () => {
       this.opts.bgImg = (this.opts.bgImg + 1) % Math.max(1, this.backdrops.length);
       this.applyOptions(true);
     });
+    this.bgControls = el('div', { className: 'tc-bgctl' }, [el('span', { className: 'muted', text: 'Fondo de la pantalla:' }), this.bgBtn, this.imgBtn]);
     this.bgLayer = el('div', { className: 'tc-bgl', attrs: { 'aria-hidden': 'true' } });
     const metpanel = el('span', { className: 'tc-metpanel' }, [vol, sub.label, countIn.label]);
-    const opts = el('div', { className: 'tc-opts' }, [...tgs, this.bgBtn, this.imgBtn, metpanel]);
+    const opts = el('div', { className: 'tc-opts' }, [...tgs, metpanel]);
     this.listen = el('a', {
       className: 'tc-listen',
       text: 'Buscar la canción en YouTube',
@@ -677,7 +680,7 @@ export class PlayStage {
     const url = hasPhoto ? this.backdrops[o.bgImg % this.backdrops.length] : '';
     this.bgLayer.style.backgroundImage = url ? `url("${url}")` : '';
     this.bgBtn.textContent = `Fondo: ${['no', 'velo', 'arriba', 'color'][bg]}`;
-    this.bgBtn.hidden = !hasPhoto;
+    this.bgControls.hidden = !hasPhoto;
     this.imgBtn.hidden = !hasPhoto || this.backdrops.length < 2;
     for (const b of this.optEls.tg) {
       const on = Boolean(o[b.dataset.k as 'chords' | 'fingers' | 'met']);

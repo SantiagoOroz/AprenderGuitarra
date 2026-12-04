@@ -532,7 +532,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   ]);
 
   const side = el('div', { className: 'pr-side' }, [resultBox, historyList, weakPanel]);
-  const moreBox = el('div', { className: 'pr-more' }, [side, head, toolbar, mixer, ytPanel, syncPanel, sheetPanel]);
+  const moreBox = el('div', { className: 'pr-more' }, [stage.bgControls, side, head, toolbar, mixer, ytPanel, syncPanel, sheetPanel]);
 
   main.append(stage.root, ytBox, moreBox);
   root.append(emptyBox, main);
