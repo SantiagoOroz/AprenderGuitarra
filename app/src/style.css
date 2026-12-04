@@ -840,6 +840,12 @@ body.focus-practice main.container { max-width: none; padding: 0; }
 .tc-rib .ev.early .blk, .tc-rib .ev.late .blk { fill: #FFB020; stroke: #a86a00; }
 .tc-rib .ev.wrong .blk { fill: #E5483E; stroke: #8e2a22; }
 .tc-rib .ev.good .fr, .tc-rib .ev.wrong .fr { fill: #fff; }
+.tc-rib .ra { font-family: var(--font-display); font-weight: 800; text-anchor: middle; dominant-baseline: central; fill: var(--tang); }
+.tc-rib .ev.rep .blk { fill: #FFF1E4; stroke-opacity: 0.55; }
+.tc-rib .ev.rep.good .blk { fill: #3CCB8F; stroke-opacity: 1; }
+.tc-rib .ev.rep.early .blk, .tc-rib .ev.rep.late .blk { fill: #FFB020; stroke-opacity: 1; }
+.tc-rib .ev.rep.wrong .blk { fill: #E5483E; stroke-opacity: 1; }
+.tc-rib .ev.rep.good .ra, .tc-rib .ev.rep.wrong .ra { fill: #fff; }
 .tc-rib .ev.cur .blk { stroke: var(--tang); stroke-width: 5; animation: tc-pulse 1s ease-in-out infinite; }
 @keyframes tc-pulse { 50% { stroke-width: 2.5; } }
 .tc-rib .mk { display: none; font-family: var(--font-body); font-weight: 800; text-anchor: middle; dominant-baseline: central; fill: #FFB020; stroke: var(--navy); stroke-width: 1.2px; paint-order: stroke; }

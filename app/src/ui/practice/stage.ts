@@ -245,14 +245,24 @@ class Ribbon {
       const y0 = Y(t) - g.rg * 0.46;
       const hh = (b - t) * g.rg + g.rg * 0.92;
       const my = (Y(t) + Y(b)) / 2;
-      s += `<g class="ev" data-i="${i}"><rect class="blk" x="${cx - half}" y="${y0}" width="${g.bw}" height="${hh}" rx="${Math.min(16 * k, g.rg * 0.44)}"/>`;
-      for (const nt of e.notes) {
+      // Same chord as the block before: just the strum direction, no need to read the shape again.
+      const prev = i > 0 ? m.events[i - 1] : null;
+      const repeat =
+        !!e.strum &&
+        !!prev &&
+        prev.notes.length === e.notes.length &&
+        e.notes.every((nt, q) => nt.string === prev.notes[q].string && nt.fret === prev.notes[q].fret);
+      s += `<g class="ev${repeat ? ' rep' : ''}" data-i="${i}"><rect class="blk" x="${cx - half}" y="${y0}" width="${g.bw}" height="${hh}" rx="${Math.min(16 * k, g.rg * 0.44)}"/>`;
+      if (repeat && e.strum) {
+        s += `<text class="ra" x="${cx}" y="${my}" style="${fs(Math.min(g.bw * 0.95, hh * 0.7))}">${ARROW[e.strum]}</text>`;
+      }
+      for (const nt of repeat ? [] : e.notes) {
         s += `<text class="fr" x="${cx}" y="${Y(nt.string)}" style="${fs(fretSize)}">${nt.fret}</text>`;
         if (nt.finger > 0) {
           s += `<g class="fing"><circle class="bd" cx="${cx + badgeDx}" cy="${Y(nt.string)}" r="${badgeR}"/><text class="bdt" x="${cx + badgeDx}" y="${Y(nt.string)}" style="${fs(Math.max(10, g.rg * 0.3))}">${nt.finger}</text></g>`;
         }
       }
-      const off = e.notes.some((nt) => nt.finger > 0) ? badgeDx + badgeR + 12 * k : half + 16 * k;
+      const off = !repeat && e.notes.some((nt) => nt.finger > 0) ? badgeDx + badgeR + 12 * k : half + 16 * k;
       s += `<text class="mk ml" x="${cx - half - 16 * k}" y="${my}" style="${fs(24 * k)}">◂</text><text class="mk mr" x="${cx + off}" y="${my}" style="${fs(24 * k)}">▸</text>`;
       if (e.strum) s += `<text class="st" x="${cx}" y="${g.arrowY}" style="${fs(26 * k)}">${ARROW[e.strum]}</text>`;
       s += '</g>';
