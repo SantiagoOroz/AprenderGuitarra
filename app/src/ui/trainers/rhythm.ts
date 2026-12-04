@@ -1,5 +1,5 @@
-import { ctxToPerfMs } from '../../core/clock';
-import { getLatencyMs } from '../../storage';
+import { ctxToPerfMs, micLatencyMs } from '../../core/clock';
+import { getLatencyMs, hasCalibratedLatency } from '../../storage';
 import { patternOnsetsMs, RHYTHM_PATTERNS, scoreRhythm, type RhythmPattern, type RhythmScore } from '../../practice/rhythm';
 import { el, type AppContext } from '../shared';
 import { clamp, requireMic, type TrainerHandle } from './common';
@@ -211,7 +211,7 @@ export function mountRhythm(root: HTMLElement, app: AppContext): TrainerHandle {
     onsetsPerf = [];
     result.replaceChildren();
     running = true;
-    const latency = getLatencyMs();
+    const latency = micLatencyMs(mic.context, hasCalibratedLatency() ? getLatencyMs() : null);
     unsubs = [
       mic.onsets.on((t) => {
         if (running) onsetsPerf.push(ctxToPerfMs(mic.context, t) - latency);

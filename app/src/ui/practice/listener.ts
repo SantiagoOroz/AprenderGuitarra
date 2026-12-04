@@ -5,17 +5,17 @@
  * after the sound started (e.g. at a loop wrap) can still receive the data from just before.
  */
 import type { MicCapture } from '../../audio/mic';
-import { ctxToPerfMs } from '../../core/clock';
+import { ctxToPerfMs, micLatencyMs } from '../../core/clock';
 import { chromaFromSamples } from '../../dsp/chroma';
 import type { LiveMatcher } from '../../practice/matcher';
 import { getSettings } from '../../settings';
-import { getLatencyMs } from '../../storage';
+import { getLatencyMs, hasCalibratedLatency } from '../../storage';
 import type { AppContext } from '../shared';
 
 type Item =
   | { k: 'p'; t: number; r: { freq: number; clarity: number; rms: number } | null }
   | { k: 'o'; t: number }
-  | { k: 'c'; t: number; c: Float64Array };
+  | { k: 'c'; t: number; c: Float64Array; level: number | undefined };
 
 const HISTORY_MS = 1500;
 
@@ -55,15 +55,22 @@ export class MicListener {
     if (!mic) return null;
     this.mic = mic;
     const ctx = mic.context;
-    const toPerf = (t: number): number => ctxToPerfMs(ctx, t) - getLatencyMs();
+    const toPerf = (t: number): number =>
+      ctxToPerfMs(ctx, t) - micLatencyMs(ctx, hasCalibratedLatency() ? getLatencyMs() : null);
+    /** Noise gate (RMS) of the pitch tracker: frame levels are relative to it. */
+    let gate = 0;
 
     this.unsubs.push(
       mic.frames.on((frame) => {
         const t = toPerf(frame.time);
         const c = chromaFromSamples(frame.samples, mic.sampleRate, getSettings().a4);
-        this.push({ k: 'c', t, c });
+        let sum = 0;
+        for (const v of frame.samples) sum += v * v;
+        const rms = Math.sqrt(sum / Math.max(1, frame.samples.length));
+        this.push({ k: 'c', t, c, level: gate > 0 ? rms / gate : undefined });
       }),
       this.app.pitch.on((ev) => {
+        gate = ev.gate;
         this.push({ k: 'p', t: toPerf(ev.time), r: ev.reading });
       }),
       mic.onsets.on((time) => {
@@ -109,7 +116,7 @@ export class MicListener {
   }
 
   private feed(m: LiveMatcher, it: Item): void {
-    if (it.k === 'c') m.pushChroma(it.t, it.c);
+    if (it.k === 'c') m.pushChroma(it.t, it.c, it.level);
     else if (it.k === 'p') m.pushPitch(it.t, it.r);
     else m.pushOnset(it.t);
   }

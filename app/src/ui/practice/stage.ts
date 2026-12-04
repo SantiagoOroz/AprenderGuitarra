@@ -1,7 +1,7 @@
 /**
  * The play screen ("Cinta clara", disenos/tocar3/a-cinta-clara.html): chord now / next, the
  * strum pattern of the bar, the timing rule, the tab ribbon that scrolls under a fixed play
- * head, and the transport (restart, play, repeat, bar rail, speed).
+ * head, and the transport (restart, play, repeat, progress bar, speed).
  *
  * It only draws: practice.ts owns playback and calls `frame(tick)` on every animation frame
  * with the (smoothed) song position in alphaTab ticks.
@@ -12,8 +12,10 @@ import {
   barAt,
   chordIndexAt,
   chordNameAt,
+  lyricIndexAt,
   nextChordAfter,
   SLOT_TICKS,
+  type RibbonBar,
   type RibbonModel,
 } from '../../practice/ribbonModel';
 import { TICKS_PER_QUARTER } from '../../practice/expected';
@@ -41,6 +43,8 @@ export interface StageHandlers {
   restart(): void;
   repeat(): void;
   seekBar(bar: number): void;
+  /** Seek to an exact position (progress bar). */
+  seekTick(tick: number): void;
   speed(value: number): void;
   options(o: StageOptions): void;
 }
@@ -80,6 +84,20 @@ function button(text: string, className: string, title: string, onClick: () => v
   return b;
 }
 
+/**
+ * Slot size of the strum pattern row: one per beat (like the beat dots), or eighths when
+ * the bar has strums between the beats.
+ */
+function patternSlotTicks(m: RibbonModel, bar: RibbonBar): number {
+  const end = bar.startTick + bar.lengthTicks;
+  for (const e of m.events) {
+    if (e.tick < bar.startTick) continue;
+    if (e.tick >= end) break;
+    if ((e.tick - bar.startTick) % bar.beatTicks !== 0) return Math.min(bar.beatTicks, SLOT_TICKS);
+  }
+  return bar.beatTicks;
+}
+
 // ---------------------------------------------------------------------------------- ribbon
 
 interface Geometry {
@@ -88,6 +106,7 @@ interface Geometry {
   y0: number;
   labelY: number;
   arrowY: number;
+  lyricY: number;
   height: number;
   ppb: number;
   bw: number;
@@ -101,6 +120,8 @@ class Ribbon {
   private evEls: SVGGElement[] = [];
   private stEls: (SVGTextElement | null)[] = [];
   private chordEls: (SVGTextElement | null)[] = [];
+  private lyricEls: (SVGTextElement | null)[] = [];
+  private lastLyric = -2;
   private evState: string[] = [];
   private lit = new Set<number>();
   private nextChord = -1;
@@ -128,6 +149,8 @@ class Ribbon {
     this.evEls = [];
     this.stEls = [];
     this.chordEls = [];
+    this.lyricEls = [];
+    this.lastLyric = -2;
     this.lit.clear();
     this.nextChord = -1;
     this.byIndex.clear();
@@ -138,26 +161,37 @@ class Ribbon {
     const w = Math.max(200, this.box.clientWidth);
     const h = Math.max(120, this.box.clientHeight);
     const n = m.strings;
-    const baseH = 100 + (n - 1) * 40 + 70;
+    const hasLyrics = m.lyrics.some((l) => l.text !== '');
+    const baseH = 100 + (n - 1) * 40 + 70 + (hasLyrics ? 40 : 0);
     const k = Math.max(0.42, Math.min(1.3, h / baseH, w / 880));
     // Dense parts (sixteenths) get more room per beat and narrower blocks.
     const ticks = [...new Set(m.events.map((e) => e.tick))].sort((a, b) => a - b);
     let minGap = SLOT_TICKS;
+    const gaps: number[] = [];
     for (let i = 1; i < ticks.length; i++) {
       const g = ticks[i] - ticks[i - 1];
       if (g >= TICKS_PER_QUARTER / 8 && g < minGap) minGap = g;
+      if (g >= TICKS_PER_QUARTER / 8) gaps.push(g);
     }
-    const ppb = 165 * k * Math.min(1.6, SLOT_TICKS / minGap);
+    gaps.sort((a, b) => a - b);
+    const typicalGap = gaps.length > 0 ? gaps[Math.floor(gaps.length / 2)] : TICKS_PER_QUARTER;
+    const headX = Math.max(54 * k, w * 0.22);
+    // At least two blocks ahead of the next one fit on screen (sparse parts are squeezed),
+    // but blocks never get closer than about one block width.
+    const fit = (w - headX - 30 * k) / (2.6 * (typicalGap / TICKS_PER_QUARTER));
+    const floor = (42 * k) / (minGap / TICKS_PER_QUARTER);
+    const ppb = Math.max(floor, Math.min(165 * k * Math.min(1.6, SLOT_TICKS / minGap), fit));
     const g: Geometry = {
       k,
       rg: 40 * k,
       y0: 100 * k,
       labelY: 46 * k,
       arrowY: 78 * k,
+      lyricY: (100 + (n - 1) * 40 + 92) * k,
       height: baseH * k,
       ppb,
       bw: Math.max(18, Math.min(60 * k, 0.8 * ppb * (minGap / TICKS_PER_QUARTER))),
-      headX: Math.max(54 * k, w * 0.22),
+      headX,
     };
     this.geo = g;
     this.svg.setAttribute('viewBox', `0 0 ${w} ${g.height}`);
@@ -186,6 +220,16 @@ class Ribbon {
     s += `<line class="barl" x1="${endX}" x2="${endX}" y1="${top}" y2="${bot}"/>`;
     m.chords.forEach((c, i) => {
       if (c.name !== null) s += `<text class="chl" data-c="${i}" x="${X(c.tick) + 10 * k}" y="${g.labelY}" style="${fs(34 * k)}">${esc(c.name)}</text>`;
+    });
+    // Words under the beat numbers, cut so they never run into the next ones.
+    const lySize = Math.max(12, 19 * k);
+    m.lyrics.forEach((l, i) => {
+      if (!l.text) return;
+      const nextTick = m.lyrics[i + 1]?.tick ?? m.totalTicks;
+      const room = X(nextTick) - X(l.tick) - 12 * k;
+      const maxChars = Math.max(3, Math.floor(room / (lySize * 0.55)));
+      const text = l.text.length > maxChars ? `${l.text.slice(0, maxChars - 1).trimEnd()}…` : l.text;
+      s += `<text class="ly" data-l="${i}" x="${X(l.tick) - 4 * k}" y="${g.lyricY}" style="${fs(lySize)}">${esc(text)}</text>`;
     });
     const half = g.bw / 2;
     const fretSize = g.rg * 0.62;
@@ -219,6 +263,7 @@ class Ribbon {
     this.evEls = Array.from(this.svg.querySelectorAll<SVGGElement>('g.ev'));
     this.stEls = this.evEls.map((g2) => g2.querySelector<SVGTextElement>('text.st'));
     this.chordEls = m.chords.map((_, i) => this.svg.querySelector<SVGTextElement>(`text.chl[data-c="${i}"]`));
+    this.lyricEls = m.lyrics.map((_, i) => this.svg.querySelector<SVGTextElement>(`text.ly[data-l="${i}"]`));
     this.evState = m.events.map((_, i) => prevState[i] ?? '');
     this.evState.forEach((st, i) => {
       if (st) this.evEls[i].setAttribute('class', `ev ${st}`);
@@ -246,6 +291,14 @@ class Ribbon {
     for (const i of this.lit) if (!now.has(i)) this.stEls[i]?.setAttribute('class', 'st');
     for (const i of now) if (!this.lit.has(i)) this.stEls[i]?.setAttribute('class', 'st on');
     this.lit = now;
+
+    // The words being sung now are highlighted.
+    const li = lyricIndexAt(m.lyrics, tick);
+    if (li !== this.lastLyric) {
+      if (this.lastLyric >= 0) this.lyricEls[this.lastLyric]?.setAttribute('class', 'ly');
+      if (li >= 0) this.lyricEls[li]?.setAttribute('class', 'ly now');
+      this.lastLyric = li;
+    }
 
     // The next chord name is dimmed.
     const ci = chordIndexAt(m.chords, tick);
@@ -316,7 +369,13 @@ export class PlayStage {
   private readonly hop: { node: HTMLElement; set(m: HopMood): void };
   private readonly ribbon: Ribbon;
   private readonly ribBox: HTMLElement;
-  private readonly rail: HTMLElement;
+  private readonly prog: HTMLElement;
+  private readonly progFill: HTMLElement;
+  private readonly progLoop: HTMLElement;
+  private readonly progHeat: HTMLElement;
+  private readonly lyrNow: HTMLElement;
+  private readonly lyrNext: HTMLElement;
+  private readonly listen: HTMLAnchorElement;
   private readonly playBtn: HTMLButtonElement;
   private readonly repeatBtn: HTMLButtonElement;
   private readonly speedSeg: HTMLElement;
@@ -328,7 +387,11 @@ export class PlayStage {
   private lastBeat = -2;
   private lastChord = '\u0000';
   private lastNext = '\u0000';
+  private lastLyric = -2;
+  private lastFill = -1;
   private lastTick = 0;
+  private dragging = false;
+  private slotTicks = TICKS_PER_QUARTER;
   private slotEvents: (number | null)[] = [];
   private loop: { from: number; to: number } | null = null;
   private resizeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -374,9 +437,16 @@ export class PlayStage {
     this.optEls = { tg: tgs, vol, sub: sub.input, countIn: countIn.input };
     const metpanel = el('span', { className: 'tc-metpanel' }, [vol, sub.label, countIn.label]);
     const opts = el('div', { className: 'tc-opts' }, [...tgs, metpanel]);
+    this.listen = el('a', {
+      className: 'tc-listen',
+      text: '♫ Escuchar la canción',
+      attrs: { target: '_blank', rel: 'noopener noreferrer', title: 'Buscar la canción original en YouTube (se abre en otra pestaña)' },
+    });
+    this.listen.hidden = true;
     const head = el('header', { className: 'tc-head' }, [
       back,
       el('div', { className: 'tc-titles' }, [this.titleEl, this.subEl]),
+      this.listen,
       this.modeSlot,
       opts,
     ]);
@@ -386,10 +456,13 @@ export class PlayStage {
     this.nextEl = el('b', { text: '' });
     this.pat = el('div', { className: 'tc-pat', attrs: { 'aria-label': 'Rasgueo del compás' } });
     this.dots = el('div', { className: 'tc-bdots', attrs: { 'aria-hidden': 'true' } });
+    this.lyrNow = el('b', {});
+    this.lyrNext = el('span', {});
     const strip = el('div', { className: 'tc-strip' }, [
       el('div', { className: 'tc-now' }, [el('small', { text: 'Ahora' }), this.chordEl]),
       this.pat,
       el('div', { className: 'tc-nx' }, [el('small', { text: 'Luego' }), this.nextEl, this.dots]),
+      el('p', { className: 'tc-lyr', attrs: { 'aria-live': 'off' } }, [this.lyrNow, this.lyrNext]),
     ]);
 
     // timing rule and Hop's line
@@ -418,11 +491,14 @@ export class PlayStage {
     // transport
     this.playBtn = button('▶', 'tc-play', 'Reproducir (barra espaciadora)', () => h.play());
     this.repeatBtn = button('⟲ Repetir', 'tc-ib', 'Repetir este compás en bucle', () => h.repeat());
-    this.rail = el('div', { className: 'tc-rail', attrs: { role: 'group', 'aria-label': 'Compases' } });
-    this.rail.addEventListener('click', (e) => {
-      const i = (e.target as HTMLElement).dataset.i;
-      if (i !== undefined) h.seekBar(Number(i));
-    });
+    this.progLoop = el('i', { className: 'loop' });
+    this.progHeat = el('span', { className: 'heat' });
+    this.progFill = el('i', { className: 'fill' });
+    this.prog = el('div', { className: 'tc-prog', attrs: { role: 'slider', tabindex: '0', 'aria-label': 'Posición en la canción', 'aria-valuemin': '0', 'aria-valuemax': '100' } }, [
+      el('div', { className: 'track' }, [this.progHeat, this.progLoop, this.progFill]),
+      el('b', { className: 'knob' }),
+    ]);
+    this.wireProgress();
     this.speedSeg = el(
       'div',
       { className: 'tc-seg', attrs: { role: 'group', 'aria-label': 'Velocidad' } },
@@ -436,7 +512,7 @@ export class PlayStage {
       button('⏮', 'tc-ib', 'Volver al principio', () => h.restart()),
       this.playBtn,
       this.repeatBtn,
-      this.rail,
+      this.prog,
       this.speedSeg,
     ]);
 
@@ -458,6 +534,61 @@ export class PlayStage {
         this.ribbon.frame(this.lastTick);
       }, 120);
     }).observe(this.ribBox);
+  }
+
+  /** Progress bar: click or drag anywhere to jump there; arrows move one bar. */
+  private wireProgress(): void {
+    const p = this.prog;
+    const tickAt = (clientX: number): number => {
+      const r = p.getBoundingClientRect();
+      const f = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
+      return f * (this.model?.totalTicks ?? 0);
+    };
+    p.addEventListener('pointerdown', (e) => {
+      if (!this.model || e.button !== 0) return;
+      this.dragging = true;
+      p.setPointerCapture(e.pointerId);
+      p.classList.add('drag');
+      this.showFill(tickAt(e.clientX));
+    });
+    p.addEventListener('pointermove', (e) => {
+      if (this.dragging) this.showFill(tickAt(e.clientX));
+    });
+    const end = (e: PointerEvent, seek: boolean): void => {
+      if (!this.dragging) return;
+      this.dragging = false;
+      p.classList.remove('drag');
+      if (seek) this.h.seekTick(tickAt(e.clientX));
+    };
+    p.addEventListener('pointerup', (e) => end(e, true));
+    p.addEventListener('pointercancel', (e) => end(e, false));
+    p.addEventListener('keydown', (e) => {
+      const m = this.model;
+      if (!m || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const bi = barAt(m.bars, this.lastTick);
+      const to = e.key === 'Home' ? 0 : Math.max(0, Math.min(m.bars.length - 1, bi + (e.key === 'ArrowRight' ? 1 : -1)));
+      this.h.seekBar(to);
+    });
+  }
+
+  private showFill(tick: number): void {
+    const total = this.model?.totalTicks ?? 0;
+    const f = total > 0 ? Math.max(0, Math.min(1, tick / total)) : 0;
+    const pct = Math.round(f * 1000) / 10;
+    if (pct === this.lastFill) return;
+    this.lastFill = pct;
+    this.prog.style.setProperty('--f', `${pct}%`);
+    this.prog.setAttribute('aria-valuenow', String(Math.round(pct)));
+    const m = this.model;
+    if (m && m.bars.length > 0) this.prog.setAttribute('aria-valuetext', `Compás ${barAt(m.bars, tick) + 1} de ${m.bars.length}`);
+  }
+
+  /** Link to hear the original song (null hides it). */
+  setListen(url: string | null): void {
+    this.listen.hidden = url === null;
+    if (url) this.listen.href = url;
   }
 
   get options(): StageOptions {
@@ -500,27 +631,36 @@ export class PlayStage {
     this.lastBeat = -2;
     this.lastChord = '\u0000';
     this.lastNext = '\u0000';
-    this.rail.replaceChildren(...(model?.bars ?? []).map((_, i) => el('i', { attrs: { 'data-i': String(i), title: `Compás ${i + 1}` } })));
+    this.lastLyric = -2;
+    this.lastFill = -1;
+    this.root.classList.toggle('no-lyrics', !model?.lyrics.some((l) => l.text !== ''));
     this.ribbon.setModel(model);
     this.setLoop(this.loop);
     this.frame(model?.bars[0]?.startTick ?? 0, false);
   }
 
-  /** Called every animation frame with the song position. */
-  frame(tick: number, playing: boolean): void {
+  /**
+   * Called every animation frame with the song position. `guideTick` (wait mode) keeps the
+   * strum pattern and the beat dots running at the song's tempo while the ribbon waits.
+   */
+  frame(tick: number, playing: boolean, guideTick: number | null = null): void {
     this.lastTick = tick;
     const m = this.model;
     if (!m || m.bars.length === 0) return;
     this.ribbon.frame(tick);
+    if (!this.dragging) this.showFill(tick);
     const bi = barAt(m.bars, tick);
     const bar = m.bars[bi];
     if (bi !== this.lastBar) {
       this.lastBar = bi;
       this.buildPattern(bi);
-      Array.from(this.rail.children).forEach((d, i) => {
-        d.classList.toggle('p', i < bi);
-        d.classList.toggle('now', i === bi);
-      });
+    }
+    const li = lyricIndexAt(m.lyrics, tick);
+    if (li !== this.lastLyric) {
+      this.lastLyric = li;
+      this.lyrNow.textContent = li >= 0 ? m.lyrics[li].text : '';
+      const nx = m.lyrics.slice(li + 1).find((l) => l.text !== '');
+      this.lyrNext.textContent = nx ? nx.text : '';
     }
     const chord = this.opts.chords ? (chordNameAt(m.chords, tick) ?? '–') : '–';
     if (chord !== this.lastChord) {
@@ -533,13 +673,14 @@ export class PlayStage {
       this.lastNext = next;
       this.nextEl.textContent = next;
     }
-    const inBar = Math.max(0, tick - bar.startTick);
-    const slot = Math.floor(inBar / SLOT_TICKS);
+    const guide = guideTick !== null;
+    const inBar = guide ? ((guideTick % bar.lengthTicks) + bar.lengthTicks) % bar.lengthTicks : Math.max(0, tick - bar.startTick);
+    const slot = Math.floor(inBar / this.slotTicks);
     if (slot !== this.lastSlot) {
       this.lastSlot = slot;
       Array.from(this.pat.children).forEach((c, i) => c.classList.toggle('now', i === slot));
     }
-    const beat = playing ? Math.floor(inBar / bar.beatTicks) : -1;
+    const beat = playing || guide ? Math.floor(inBar / bar.beatTicks) : -1;
     if (beat !== this.lastBeat) {
       this.lastBeat = beat;
       Array.from(this.dots.children).forEach((d, i) => d.classList.toggle('on', i === beat));
@@ -550,7 +691,9 @@ export class PlayStage {
     const m = this.model;
     if (!m) return;
     const bar = m.bars[bi];
-    const slots = Math.max(1, Math.min(16, Math.round(bar.lengthTicks / SLOT_TICKS)));
+    this.slotTicks = patternSlotTicks(m, bar);
+    const slotTicks = this.slotTicks;
+    const slots = Math.max(1, Math.min(16, Math.round(bar.lengthTicks / slotTicks)));
     this.slotEvents = new Array<number | null>(slots).fill(null);
     let strums = 0;
     const end = bar.startTick + bar.lengthTicks;
@@ -558,7 +701,7 @@ export class PlayStage {
     for (const e of m.events) {
       if (e.tick < bar.startTick) continue;
       if (e.tick >= end) break;
-      const s = Math.floor((e.tick - bar.startTick) / SLOT_TICKS);
+      const s = Math.floor((e.tick - bar.startTick) / slotTicks);
       if (s >= slots || this.slotEvents[s] !== null) continue;
       this.slotEvents[s] = e.index;
       if (e.strum) {
@@ -570,7 +713,7 @@ export class PlayStage {
     this.pat.style.setProperty('--slots', String(slots));
     this.pat.replaceChildren(
       ...marks.map((mk, s) => {
-        const off = s * SLOT_TICKS;
+        const off = s * slotTicks;
         const label = off % bar.beatTicks === 0 ? String(off / bar.beatTicks + 1) : bar.beatTicks === TICKS_PER_QUARTER ? 'y' : '';
         return el('div', { className: `sl${mk === '·' && strums > 0 ? ' rest' : ''}` }, [el('b', { text: mk }), el('i', { text: label })]);
       }),
@@ -638,15 +781,36 @@ export class PlayStage {
         : `⟲ ${range.from + 1}–${range.to + 1}`
       : '⟲ Repetir';
     this.repeatBtn.title = range ? 'Quitar el bucle' : 'Repetir este compás en bucle';
-    Array.from(this.rail.children).forEach((d, i) => d.classList.toggle('loop', range !== null && i >= range.from && i <= range.to));
+    const m = this.model;
+    const total = m?.totalTicks ?? 0;
+    if (!m || !range || total <= 0 || !m.bars[range.from] || !m.bars[range.to]) {
+      this.progLoop.hidden = true;
+      return;
+    }
+    const a = m.bars[range.from].startTick;
+    const b = m.bars[range.to].startTick + m.bars[range.to].lengthTicks;
+    this.progLoop.hidden = false;
+    this.progLoop.style.left = `${(a / total) * 100}%`;
+    this.progLoop.style.width = `${((b - a) / total) * 100}%`;
   }
 
-  /** Error rate 0..1 per bar (heat map on the bar rail), or null to hide it. */
+  /** Error rate 0..1 per bar (heat map on the progress bar), or null to hide it. */
   setHeat(heat: Map<number, number> | null): void {
-    Array.from(this.rail.children).forEach((d, i) => {
-      const r = heat?.get(i);
-      (d as HTMLElement).style.boxShadow = r !== undefined && r > 0.05 ? `inset 0 -5px 0 rgba(229, 72, 62, ${(0.35 + 0.65 * Math.min(1, r)).toFixed(2)})` : '';
-    });
+    const m = this.model;
+    const total = m?.totalTicks ?? 0;
+    const marks: HTMLElement[] = [];
+    if (m && heat && total > 0) {
+      for (const [i, r] of heat) {
+        const bar = m.bars[i];
+        if (!bar || r <= 0.05) continue;
+        const mk = el('i', { attrs: { title: `Compás ${i + 1}: ${Math.round(r * 100)} % de fallos` } });
+        mk.style.left = `${(bar.startTick / total) * 100}%`;
+        mk.style.width = `${(bar.lengthTicks / total) * 100}%`;
+        mk.style.opacity = (0.35 + 0.65 * Math.min(1, r)).toFixed(2);
+        marks.push(mk);
+      }
+    }
+    this.progHeat.replaceChildren(...marks);
   }
 
   /** Big count-in number (1, 2, 3...) or null to hide it. */

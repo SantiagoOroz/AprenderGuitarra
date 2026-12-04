@@ -42,11 +42,18 @@ export interface ChordMark {
   name: string | null;
 }
 
+/** Words sung from `tick` on (beat text of the tab). */
+export interface LyricMark {
+  tick: number;
+  text: string;
+}
+
 export interface RibbonModel {
   strings: number;
   bars: RibbonBar[];
   events: RibbonEvent[];
   chords: ChordMark[];
+  lyrics: LyricMark[];
   totalTicks: number;
 }
 
@@ -142,6 +149,20 @@ export function buildRibbonModel(
     }
   });
 
+  // Lyrics: beat texts. A chord without a known shape is a rest with "Chord · words".
+  const lyrics: LyricMark[] = [];
+  bars.forEach((_, i) => {
+    for (const beat of staff.bars[i]?.voices[0]?.beats ?? []) {
+      let text = beat.text?.trim() ?? '';
+      const chordLabel = beat.isRest && text !== '';
+      if (chordLabel) text = text.includes(' · ') ? text.slice(text.indexOf(' · ') + 3).trim() : '';
+      const tick = beat.absolutePlaybackStart;
+      if (text) lyrics.push({ tick, text });
+      // A new chord without words ends the words before it.
+      else if ((chordLabel || beat.chord?.name) && lyrics.length > 0 && lyrics[lyrics.length - 1].text !== '') lyrics.push({ tick, text: '' });
+    }
+  });
+
   // Fingers of the last chord shape, reused for single notes of that shape (arpeggios).
   let shape = new Map<string, number>();
   let shapeChord: string | null = null;
@@ -178,7 +199,7 @@ export function buildRibbonModel(
     };
   });
 
-  return { strings, bars, events: out, chords, totalTicks };
+  return { strings, bars, events: out, chords, lyrics, totalTicks };
 }
 
 /** Index of the last chord mark at or before `tick` (-1 if none). */
@@ -222,6 +243,23 @@ export function barAt(bars: readonly RibbonBar[], tick: number): number {
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
     if (bars[mid].startTick <= tick) {
+      found = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return found;
+}
+
+/** Index of the last lyric at or before `tick` (-1 if none). */
+export function lyricIndexAt(lyrics: readonly LyricMark[], tick: number): number {
+  let lo = 0;
+  let hi = lyrics.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lyrics[mid].tick <= tick + 1) {
       found = mid;
       lo = mid + 1;
     } else {

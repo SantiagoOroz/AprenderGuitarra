@@ -688,15 +688,46 @@ function tabTargetName(name: string): string | null {
  * sounds the same (drop D: G chord's 6th string goes from fret 3 to 5). A string that
  * would need a negative fret is left out.
  */
-function chordBar(name: string, tuning: readonly number[]): string {
+function chordBar(name: string, tuning: readonly number[], lyric = ''): string {
   const label = name.replace(/\*/g, '');
   const shape = chordShape(name);
-  if (!shape) return `:1 r{txt ${quoted(label)}} |`;
+  const txt = lyric ? ` txt ${quoted(lyric)}` : '';
+  if (!shape) return `:1 r{txt ${quoted(lyric ? `${label} · ${lyric}` : label)}} |`;
   const notes = shape
     .map((fret, i) => (fret === null ? null : fret + STANDARD_TUNING[i] - (tuning[i] ?? STANDARD_TUNING[i])))
     .map((fret, i) => (fret === null || fret < 0 ? null : `${fret}.${6 - i}`))
     .filter((n): n is string => n !== null);
-  return `:1 (${notes.join(' ')}){ch ${quoted(label)}} |`;
+  return `:1 (${notes.join(' ')}){ch ${quoted(label)}${txt}} |`;
+}
+
+/** Marks a tab generated with lyrics; older tabs are regenerated when opened. */
+export const CIFRA_TEX_MARK = '// tabbithop: letra 1';
+
+/**
+ * The words sung over each chord of a chord line: the lyric line right below it is cut at
+ * the columns where the chords are written (text before the first chord goes with it, and a
+ * word cut in two goes to the chord where it starts). Empty strings without a lyric line.
+ */
+export function lyricsForChords(chordLine: string, chordCount: number, lyricLine: string | null): string[] {
+  const out = new Array<string>(chordCount).fill('');
+  if (!lyricLine || !lyricLine.trim() || chordCount === 0) return out;
+  const cols = [...chordLine.matchAll(/\S+/g)].filter((m) => isChordToken(m[0])).map((m) => m.index ?? 0);
+  if (cols.length !== chordCount) {
+    out[0] = lyricLine.replace(/\s+/g, ' ').trim();
+    return out;
+  }
+  // Move each cut back to the start of the word it falls in.
+  const cuts = cols.map((c, i) => {
+    if (i === 0) return 0;
+    let k = Math.min(c, lyricLine.length);
+    while (k > 0 && k < lyricLine.length && /\S/.test(lyricLine[k - 1]) && /\S/.test(lyricLine[k])) k--;
+    return k;
+  });
+  for (let i = 0; i < chordCount; i++) {
+    const to = i + 1 < chordCount ? Math.max(cuts[i], cuts[i + 1]) : lyricLine.length;
+    out[i] = lyricLine.slice(cuts[i], to).replace(/\s+/g, ' ').trim();
+  }
+  return out;
 }
 
 /**
@@ -724,19 +755,22 @@ export function cifraToAlphaTex(parsed: ParsedCifra, opts: { tempo?: number } = 
       body.push(bar);
     };
 
-    for (const line of section.lines) {
+    section.lines.forEach((line, li) => {
       if (line.kind === 'chords') {
-        if (hasTabLines || replacedByTab) continue;
-        for (const chord of line.chords) emit(chordBar(chord, parsed.tuning));
+        if (hasTabLines || replacedByTab) return;
+        const next = section.lines[li + 1];
+        const words = lyricsForChords(line.raw, line.chords.length, next?.kind === 'lyrics' ? next.raw : null);
+        line.chords.forEach((chord, ci) => emit(chordBar(chord, parsed.tuning, words[ci])));
       } else if (line.kind === 'tab') {
         for (const bar of tabBars(line.rows, line.repeat)) emit(bar);
       }
-    }
+    });
   });
 
   if (body.length === 0) body.push(':1 r |');
 
   const header = [
+    CIFRA_TEX_MARK,
     `\\title ${quoted(parsed.title.trim() || 'Cifra')}`,
     ...(parsed.artist.trim() ? [`\\artist ${quoted(parsed.artist.trim())}`] : []),
     `\\tempo ${tempo}`,

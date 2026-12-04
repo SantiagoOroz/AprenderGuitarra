@@ -24,7 +24,7 @@ import type {
   StemKind,
 } from '../../core/contracts';
 import { perfMsToCtx } from '../../core/clock';
-import { capoLabel, isChordToken, tuningInstructions } from '../../library/cifra';
+import { capoLabel, CIFRA_TEX_MARK, isChordToken, tuningInstructions } from '../../library/cifra';
 import { difficultyKey, getManualRating, setManualRating, withManualRating } from '../../library/difficultyOverride';
 import { addAttempt, addRecording, db, getSong, listAttempts, newSongRecord, setAttemptRecording, touchSong } from '../../db';
 import { Metronome, type Accent, type FollowPosition, type GridBeat } from '../../audio/metronome';
@@ -310,6 +310,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     restart: () => restartFromTop(),
     repeat: () => toggleRepeatBar(),
     seekBar: (bar) => seekToBar(bar),
+    seekTick: (tick) => seekToTick(tick),
     speed: (v) => {
       if (mode === 'speed' && trainer) trainer = null;
       setSpeed(v);
@@ -695,6 +696,20 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
         // Keep the stored tab; the version select still works.
       }
     }
+    // Tabs made before lyrics were added are regenerated once (same version).
+    if (rec.cifra) {
+      const tex = rec.files.find((f) => f.role === 'tab' && /\.(atex|alphatex)$/i.test(f.name));
+      const text = tex ? await tex.blob.text().catch(() => '') : '';
+      if (!text.includes(CIFRA_TEX_MARK)) {
+        try {
+          await setCifraVersion(id, rec.cifra.version ?? 'facil');
+          rec = (await getSong(id)) ?? rec;
+        } catch {
+          // Keep the stored tab.
+        }
+      }
+    }
+    if (token !== loadToken) return;
     void touchSong(id).catch(() => undefined);
     const tabFiles = rec.files.filter((f) => f.role === 'tab');
     const isMidi = (f: SongFile): boolean => /\.(mid|midi)$/i.test(f.name);
@@ -901,6 +916,11 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     emptyBox.hidden = true;
     main.hidden = false;
     stage.setSong(c.title || 'Sin título', c.artist);
+    stage.setListen(
+      c.isExercise || !c.title.trim()
+        ? null
+        : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${c.artist} ${c.title}`.trim())}`,
+    );
     stage.setModel(null);
     ribbon = null;
     clock.stop(0);
@@ -1754,7 +1774,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   function outLatencyMs(): number {
     const ctx = stem?.context ?? metroCtx;
     const s = ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0;
-    return clamp(s * 1000, 0, 250);
+    return clamp(s * 1000, 0, 400);
   }
 
   /** Song ms being heard right now (the clock runs on rendered audio). */
@@ -1831,6 +1851,16 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   /** Animation loop of the play screen. */
   let shownTick = 0;
   let waitTargetTick: number | null = null;
+  /** Wait mode: when the strum guide started (it keeps the song's tempo). */
+  let guideStart: number | null = null;
+  function guideTick(now: number): number {
+    if (!tempoMap) return 0;
+    if (guideStart === null) guideStart = now;
+    const at = waitTargetTick ?? 0;
+    const seg = [...tempoMap.segments].reverse().find((sg) => sg.tick <= at) ?? tempoMap.segments[0];
+    const bpm = seg?.bpm ?? 100;
+    return ((now - guideStart) * speed * 960 * bpm) / 60000;
+  }
   function startFrames(): void {
     if (frameId !== null) return;
     const step = (): void => {
@@ -1839,7 +1869,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       if (waitRun && waitTargetTick !== null) {
         shownTick += (waitTargetTick - shownTick) * 0.18;
         if (Math.abs(waitTargetTick - shownTick) < 2) shownTick = waitTargetTick;
-        stage.frame(shownTick, false);
+        stage.frame(shownTick, false, guideTick(performance.now()));
         return;
       }
       shownTick = msToTick(tempoMap, Math.max(0, heardSongMs(performance.now())));
@@ -1884,10 +1914,15 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
   }
 
   function seekToBar(bar: number): void {
+    seekToTick(barTicks[bar] ?? 0);
+  }
+
+  /** Jump to `tick` (progress bar). In wait mode: to the first note at or after it. */
+  function seekToTick(tick: number): void {
     if (!api || !score) return;
     const run = waitRun;
     if (run && !run.finished) {
-      const ev = events.find((e) => e.masterBarIndex >= bar && e.tick >= run.range.startTick - 1 && e.index <= run.toIdx);
+      const ev = events.find((e) => e.tick >= tick - 1 && e.tick >= run.range.startTick - 1 && e.index <= run.toIdx);
       if (!ev) return;
       overlay.clearMarks();
       stage.clearResults();
@@ -1897,11 +1932,12 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       showWaitCurrent(run);
       return;
     }
+    const bar = barOfTick(tick);
     const lp = loopActive() ? readLoop() : null;
     if (lp && (bar < lp.from || bar > lp.to)) clearLoop();
     if (pass) endPass('seek');
     try {
-      api.tickPosition = barTicks[bar] ?? 0;
+      api.tickPosition = Math.max(0, Math.round(tick));
     } catch {
       // Not ready yet.
     }
@@ -2036,8 +2072,12 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     else if (pass.speed === speed && clock.running) pass.anchor = { ...anchor };
   }
 
+  /**
+   * When the player should play `ev` (perf ms): when it is HEARD, i.e. the rendered time
+   * plus the output latency. The screen and the clicks follow the same heard time.
+   */
   function expectedFor(p: { anchor: Anchor; speed: number }, ev: ExpectedEvent): number {
-    return p.anchor.perfMs + (ev.timeMs - p.anchor.songMs) / p.speed;
+    return p.anchor.perfMs + (ev.timeMs - p.anchor.songMs) / p.speed + outLatencyMs();
   }
 
   function startPass(tick: number, r: RangeInfo): void {
@@ -2573,6 +2613,7 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     clearInterval(run.timer);
     stage.setCurrent(null);
     waitTargetTick = null;
+    guideStart = null;
     setHopProgress(0, null);
     listener.unregister(run.matcher);
     if (waitRun === run) waitRun = null;

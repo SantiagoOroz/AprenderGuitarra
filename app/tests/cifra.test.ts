@@ -7,6 +7,8 @@ import {
   chordShape,
   cifraToAlphaTex,
   isChordToken,
+  lyricsForChords,
+  CIFRA_TEX_MARK,
   parseCifra,
   parseTuning,
   tuningInstructions,
@@ -321,5 +323,29 @@ describe('chord shapes follow the tuning', () => {
     const pcs = new Set(beat.notes.map((n) => n.realValue % 12));
     expect([...pcs].sort((a, b) => a - b)).toEqual([2, 7, 11]);
     expect(Math.min(...beat.notes.map((n) => n.realValue))).toBe(43); // G2
+  });
+});
+
+describe('lyricsForChords', () => {
+  it('cuts the lyric line at the chord columns, at word starts', () => {
+    const chords = 'C          G            Am';
+    const lyric = 'Hoy te quiero decir que te amo tanto';
+    expect(lyricsForChords(chords, 3, lyric)).toEqual(['Hoy te', 'quiero decir que', 'te amo tanto']);
+  });
+
+  it('gives the whole line to the first chord when columns do not match', () => {
+    expect(lyricsForChords('C G', 3, ' la  la ')).toEqual(['la la', '', '']);
+  });
+
+  it('is empty without a lyric line', () => {
+    expect(lyricsForChords('C G', 2, null)).toEqual(['', '']);
+  });
+
+  it('ends up as beat text in the generated tab', () => {
+    const parsed = parseCifra('[Intro]\nC          G\nHoy te quiero decir\n', { title: 'T', artist: 'A' });
+    const tex = cifraToAlphaTex(parsed);
+    expect(tex.startsWith(CIFRA_TEX_MARK)).toBe(true);
+    const texts = allBeats(parse(tex)).map((b) => b.text).filter(Boolean);
+    expect(texts).toEqual(['Hoy te', 'quiero decir']);
   });
 });

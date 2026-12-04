@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { chordFingers, chordNameAt, nextChordAfter, type ChordMark } from '../src/practice/ribbonModel';
+import * as alphaTab from '@coderline/alphatab';
+import { buildRibbonModel, chordFingers, chordNameAt, lyricIndexAt, nextChordAfter, type ChordMark } from '../src/practice/ribbonModel';
 
 const shape = (frets: (number | null)[]) =>
   frets.flatMap((f, i) => (f === null ? [] : [{ string: 6 - i, fret: f }]));
@@ -38,5 +39,17 @@ describe('chord marks', () => {
     expect(chordNameAt(marks, 8000)).toBeNull();
     expect(nextChordAfter(marks, 4000)).toBe('E');
     expect(nextChordAfter(marks, 12000)).toBeNull();
+  });
+});
+
+describe('lyrics', () => {
+  it('reads beat texts and ends them at a chord without words', async () => {
+    const { parseCifra, cifraToAlphaTex } = await import('../src/library/cifra');
+    const parsed = parseCifra('[Verso]\nC          G\nHoy te quiero decir\nAm\n', { title: 'T', artist: 'A' });
+    const score = alphaTab.importer.ScoreLoader.loadAlphaTex(cifraToAlphaTex(parsed));
+    const m = buildRibbonModel(score, 0, [], new Map());
+    expect(m.lyrics.map((l) => l.text)).toEqual(['Hoy te', 'quiero decir', '']);
+    expect(m.lyrics[2].tick).toBe(2 * 3840);
+    expect(lyricIndexAt(m.lyrics, 3840 + 10)).toBe(1);
   });
 });

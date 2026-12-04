@@ -9,6 +9,7 @@ import { averageChroma } from '../dsp/chroma';
 import { cosineSimilarity } from '../music/chords';
 import { midiToName } from '../music/notes';
 import { verifyNote } from '../music/verify';
+import { isRealStrum } from '../music/strum';
 
 export interface MatcherOptions {
   mode: 'play' | 'wait';
@@ -45,6 +46,8 @@ interface OnsetItem {
 interface ChromaItem {
   t: number;
   c: Float64Array;
+  /** Frame RMS relative to the noise gate (undefined when unknown). */
+  level?: number;
 }
 
 const DEFAULT_TOLERANCE = 50;
@@ -160,8 +163,8 @@ export class LiveMatcher {
     this.advanceLatest(perfMs);
   }
 
-  pushChroma(perfMs: number, chroma: Float64Array): void {
-    this.chroma.push({ t: perfMs, c: chroma });
+  pushChroma(perfMs: number, chroma: Float64Array, level?: number): void {
+    this.chroma.push({ t: perfMs, c: chroma, level });
     this.advanceLatest(perfMs);
   }
 
@@ -351,7 +354,24 @@ export class LiveMatcher {
     this.waitStart = null;
   }
 
+  /**
+   * True when the sound at an onset is a real attack (a strum or a plucked note), not
+   * background noise: loud against the noise gate and clearly louder than just before.
+   * Without level data (tests, old callers) every onset counts.
+   */
+  private isAttack(t: number): boolean {
+    const win = this.chroma.filter((c) => c.t >= t + CHROMA_LO && c.t <= t + CHROMA_HI && c.level !== undefined);
+    if (win.length === 0) return true;
+    const pre = this.chroma.filter((c) => c.t >= t - 250 && c.t < t - 30 && c.level !== undefined);
+    return isRealStrum(
+      win.map((c) => c.level as number),
+      pre.map((c) => c.level as number),
+      1,
+    ).ok;
+  }
+
   private reportWrong(perfMs: number, detected: string): void {
+    if (!this.isAttack(perfMs)) return;
     this.lastWrong = { perfMs, detected };
     this.wrong.emit(this.lastWrong);
   }
