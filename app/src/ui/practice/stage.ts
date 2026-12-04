@@ -440,14 +440,13 @@ export class PlayStage {
     const opts = el('div', { className: 'tc-opts' }, [...tgs, metpanel]);
     this.listen = el('a', {
       className: 'tc-listen',
-      text: '♫ Escuchar la canción',
-      attrs: { target: '_blank', rel: 'noopener noreferrer', title: 'Buscar la canción original en YouTube (se abre en otra pestaña)' },
+      text: 'Buscar la canción en YouTube',
+      attrs: { target: '_blank', rel: 'noopener noreferrer', title: 'Se abre YouTube en otra pestaña' },
     });
     this.listen.hidden = true;
     const head = el('header', { className: 'tc-head' }, [
       back,
       el('div', { className: 'tc-titles' }, [this.titleEl, this.subEl]),
-      this.listen,
       this.modeSlot,
       opts,
     ]);
@@ -524,7 +523,7 @@ export class PlayStage {
       this.root.nextElementSibling?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
 
-    this.root = el('section', { className: 'tc' }, [head, strip, ruleRow, this.ribBox, foot, more, this.cnt]);
+    this.root = el('section', { className: 'tc' }, [head, strip, ruleRow, this.ribBox, foot, more, this.cnt, this.listen]);
     this.applyOptions(false);
     this.setSpeed(1);
 
@@ -600,7 +599,7 @@ export class PlayStage {
     if (m && m.bars.length > 0) this.prog.setAttribute('aria-valuetext', `Compás ${barAt(m.bars, tick) + 1} de ${m.bars.length}`);
   }
 
-  /** Link to hear the original song (null hides it). */
+  /** Small link at the bottom of the screen to look the song up on YouTube (null hides it). */
   setListen(url: string | null): void {
     this.listen.hidden = url === null;
     if (url) this.listen.href = url;

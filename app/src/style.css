@@ -873,8 +873,8 @@ body.focus-practice main.container { max-width: none; padding: 0; }
 .tc-prog .heat i { position: absolute; bottom: 0; height: 4px; background: #E5483E; }
 .tc-prog .knob { position: absolute; top: 50%; left: var(--f); width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3px solid var(--tang-d); transform: translate(-50%, -50%); box-shadow: 0 2px 4px rgba(30, 42, 74, 0.25); transition: transform 0.08s; }
 .tc-prog:hover .knob, .tc-prog.drag .knob { transform: translate(-50%, -50%) scale(1.2); }
-.tc-listen { font: 700 13px var(--font-body); color: var(--navy); text-decoration: none; border: 2px solid var(--border); background: #fff; border-radius: 999px; padding: 6px 12px; white-space: nowrap; }
-.tc-listen:hover { border-color: var(--tang); }
+.tc-listen { display: block; margin: 6px auto 0; width: fit-content; font: 600 12px var(--font-body); color: var(--muted, #6b7a90); text-decoration: underline; }
+.tc-listen:hover { color: var(--tang); }
 .tc-lyr { grid-column: 1 / -1; margin: 2px 0 0; min-height: 1.4em; text-align: center; font-size: 22px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tc-lyr b { font-weight: 800; color: var(--navy); }
 .tc-lyr span { margin-left: 0.6em; color: var(--muted); font-weight: 600; opacity: 0.75; }
@@ -934,7 +934,6 @@ body.focus-practice main.container { max-width: none; padding: 0; }
   .tc-say { font-size: 0.88rem; }
   .tc-foot { flex-wrap: wrap; gap: 10px; }
   .tc-prog { order: -1; flex: 1 1 100%; max-width: none; }
-  .tc-listen { padding: 5px 10px; font-size: 12px; }
   .tc-ib { height: 40px; padding: 6px 10px; }
   .tc-play { width: 54px; height: 54px; border-radius: 18px; }
   .tc-seg button { padding: 6px 8px; font-size: 0.85rem; }

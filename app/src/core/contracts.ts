@@ -81,6 +81,8 @@ export interface CifraInfo {
   builtinId?: string;
   /** Version whose tab is stored: 'facil' (chords only, easy shapes) or 'original' (with the lead). Missing = 'facil'. */
   version?: 'facil' | 'original';
+  /** Strum of the chord bars: 'x4' = four down strums per chord (default), 'x1' = one strum per chord (easier). */
+  strum?: 'x4' | 'x1';
 }
 
 // ---------------------------------------------------------------- Expected events (from the tab)

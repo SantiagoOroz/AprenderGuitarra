@@ -64,6 +64,29 @@ describe('isChordToken', () => {
   });
 });
 
+
+/** Riff-style sheet (the tab of "Fuego" before the built-in sheet followed the recording). */
+const RIFF_SHEET = String.raw`
+Tom: D
+
+[Intro] D  A  G  A
+
+[Tab - Intro]
+E|-10--9--9---7--7---------------------|
+B|-----------------10--10/7------------|
+G|-------------------------------------| (3x)
+D|-------------------------------------|
+A|-------------------------------------|
+E|-------------------------------------|
+
+E|-------------------------------------|
+B|-7--8--7--8--7--8/10-----------------|
+G|-------------------------------------|
+D|-------------------------------------|
+A|-------------------------------------|
+E|-------------------------------------|
+`;
+
 describe('parseCifra on the builtin songs', () => {
   it('detects key and chords for every song, with standard tuning unless stated', () => {
     for (const item of BUILTIN_CIFRAS) {
@@ -85,8 +108,8 @@ describe('parseCifra on the builtin songs', () => {
     }
   });
 
-  it('finds the tab blocks of Fuego, two in the Tab - Intro section', () => {
-    const parsed = parseBuiltin('Fuego');
+  it('finds the tab blocks of a riff sheet, two in the Tab - Intro section', () => {
+    const parsed = parseCifra(RIFF_SHEET);
     expect(parsed.hasTabs).toBe(true);
     const intro = parsed.sections.find((s) => s.name === 'Tab - Intro');
     expect(intro?.isTab).toBe(true);
@@ -94,7 +117,7 @@ describe('parseCifra on the builtin songs', () => {
   });
 
   it('reads the repeat count of a block', () => {
-    const intro = parseBuiltin('Fuego').sections.find((s) => s.name === 'Tab - Intro');
+    const intro = parseCifra(RIFF_SHEET).sections.find((s) => s.name === 'Tab - Intro');
     const first = intro?.lines.find((l) => l.kind === 'tab');
     expect(first?.kind === 'tab' ? first.repeat : 0).toBe(3);
   });
@@ -207,8 +230,13 @@ describe('cifraToAlphaTex', () => {
   it('gives chord bars chord names for known chords', () => {
     const score = parse(cifraToAlphaTex(parseBuiltin('Para No Verme Más')));
     const beats = score.tracks[0].staves[0].bars[0].voices[0].beats;
-    expect(beats.length).toBe(1);
+    expect(beats.length).toBe(4); // four strums per bar
     expect(beats[0].chordId).not.toBeNull();
+  });
+
+  it('one strum per chord with strum x1', () => {
+    const score = parse(cifraToAlphaTex(parseBuiltin('Para No Verme Más'), { strum: 'x1' }));
+    expect(score.tracks[0].staves[0].bars[0].voices[0].beats.length).toBe(1);
   });
 
   it('uses the tuning of a drop D sheet on the low string (38)', () => {
@@ -218,7 +246,7 @@ describe('cifraToAlphaTex', () => {
   });
 
   it('reads Fuego riff notes left to right without splitting two-digit frets', () => {
-    const score = parse(cifraToAlphaTex(parseBuiltin('Fuego')));
+    const score = parse(cifraToAlphaTex(parseCifra(RIFF_SHEET)));
     const bar = score.tracks[0].staves[0].bars[0].voices[0].beats;
     expect(bar[0].notes).toHaveLength(1);
     // alphaTab numbers strings from low E (1) to high e (6): the first note is on the high e.

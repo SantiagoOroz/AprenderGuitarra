@@ -12,6 +12,7 @@ import { PlayStage, type ResultKind, type StageOptions } from '../practice/stage
 import { SongClock } from '../practice/songClock';
 import { buildRibbonModel, type RibbonModel } from '../../practice/ribbonModel';
 import { difficultyPill, el, type AppContext, type ViewHandle } from '../shared';
+import { ensureBundledAudio } from '../../library/builtin/audio';
 import { cifraVersionData, setCifraVersion, type CifraVersionData } from '../../library/cifraImport';
 import type {
   AttemptRecord,
@@ -718,6 +719,13 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
       showEmpty('Esa canción ya no está en la biblioteca.');
       return;
     }
+    // Built-in songs with a bundled recording get it the first time they are opened.
+    try {
+      if (rec.cifra?.builtinId && (await ensureBundledAudio(id))) rec = (await getSong(id)) ?? rec;
+    } catch {
+      // Without the recording the song still works with the synthesised sound.
+    }
+    if (token !== loadToken) return;
     // Chord sheets saved before versions existed get the easy version (their tab is regenerated).
     if (rec.cifra && rec.cifra.version === undefined) {
       try {
@@ -808,6 +816,18 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     await loadSongById(id, { songId: id });
   }
 
+  /** Switches the chord bars between four strums and one strum per chord, then reloads the song. */
+  async function changeCifraStrum(id: number | undefined, strum: 'x4' | 'x1'): Promise<void> {
+    if (id === undefined) return;
+    try {
+      await setCifraVersion(id, (await getSong(id))?.cifra?.version ?? 'facil', strum);
+    } catch (err) {
+      setError(`No se pudo cambiar el rasgueo: ${errText(err)}`);
+      return;
+    }
+    await loadSongById(id, { songId: id });
+  }
+
   /** Shows the version, difficulty, capo, key, tuning and the chord sheet of a Cifra Club song (hidden otherwise). */
   function renderCifra(rec: SongRecord | null): void {
     const info = rec?.cifra;
@@ -829,6 +849,17 @@ export function mountPractice(root: HTMLElement, app: AppContext): ViewHandle {
     );
     select.value = data.version;
     select.addEventListener('change', () => void changeCifraVersion(rec.id, select.value === 'original' ? 'original' : 'facil'));
+    const strumSelect = el(
+      'select',
+      { attrs: { 'aria-label': 'Rasgueo' } },
+      [
+        el('option', { text: '4 golpes por acorde', attrs: { value: 'x4' } }),
+        el('option', { text: '1 golpe por acorde (más fácil para cambiar de acorde)', attrs: { value: 'x1' } }),
+      ],
+    );
+    strumSelect.value = info.strum ?? 'x4';
+    strumSelect.addEventListener('change', () => void changeCifraStrum(rec.id, strumSelect.value === 'x1' ? 'x1' : 'x4'));
+    cifraBanner.append(el('p', { className: 'pr-cifra-version' }, [el('label', {}, [el('span', { text: 'Rasgueo: ' }), strumSelect])]));
     // Only when the easy version really differs; otherwise there is just one sheet.
     if (data.hasEasy) {
       cifraBanner.append(el('p', { className: 'pr-cifra-version' }, [el('label', {}, [el('span', { text: 'Versión: ' }), select])]));

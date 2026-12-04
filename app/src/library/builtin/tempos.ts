@@ -7,7 +7,7 @@
 export const DEFAULT_CIFRA_TEMPO = 100;
 
 const TEMPOS: Record<string, number> = {
-  'intoxicados/fuego': 96,
+  'intoxicados/fuego': 120,
   'andres-calamaro/cuando-no-estas': 72,
   'callejeros/creo': 76,
   'intoxicados/nunca-quise': 82,

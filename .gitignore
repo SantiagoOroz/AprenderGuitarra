@@ -6,6 +6,7 @@ __pycache__/
 # Audio y tablaturas generados o personales
 *.wav
 *.mp3
+!app/public/audio/*.mp3
 *.flac
 *.ogg
 *.m4a

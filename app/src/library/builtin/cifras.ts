@@ -26,41 +26,52 @@ export const BUILTIN_CIFRAS: readonly BuiltinCifra[] = [
   song('/intoxicados/fuego/', 'Fuego', 'Intoxicados', String.raw`
 Tom: D
 
-[Intro] D  A  G  A
-        D  A  G  A
+[Intro]
+D  A  G  A
+D  A  G  A
 
-[Tab - Intro]
-E|-10--9--9---7--7---------------------|
-B|-----------------10--10/7------------|
-G|-------------------------------------| (3x)
-D|-------------------------------------|
-A|-------------------------------------|
-E|-------------------------------------|
-
-E|-------------------------------------|
-B|-7--8--7--8--7--8/10-----------------|
-G|-------------------------------------|
-D|-------------------------------------|
-A|-------------------------------------|
-E|-------------------------------------|
-
-[Primeira Parte]
+[Primera Parte]
+D  A  G  A
+D  A  G  A
 D  A  G  A
 D  A  G  A
 D  A  G  A
 D  Em  G  A
+
+[Segunda Parte]
+D  A  G  A
+D  A  G  A
+D  A  G  A
+D  A  G  A
+D  A  G  A
+D  Em  G  A
+D  A  G  A
+D  A  G  A
 
 [Puente]
 Bm  Em  G  A
-F#m  G  A
+F#m  F#m  G  A
 
-[Terceira Parte]
+[Tercera Parte]
 D  A  G  A
 D  Em  G  A
+D  A  G  A
+D  A  G  A
+
+[Estribillo]
+D  A  G  A
+D  A  G  A
+D  A  G  A
+D  A  G  A
+D  A  G  A
+D  A  G  A
+D  A  G  A
+D  A  G  A
+D  A  G  A
+D  A  G  A
 
 [Final]
-D  A  G  A
-D  A  G  A
+D  A  D
 `),
 
   song('/andres-calamaro/cuando-no-estas/', 'Cuando No Estás', 'Andrés Calamaro', String.raw`

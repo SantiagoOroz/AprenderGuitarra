@@ -688,7 +688,7 @@ function tabTargetName(name: string): string | null {
  * sounds the same (drop D: G chord's 6th string goes from fret 3 to 5). A string that
  * would need a negative fret is left out.
  */
-function chordBar(name: string, tuning: readonly number[], lyric = ''): string {
+function chordBar(name: string, tuning: readonly number[], lyric = '', strum: CifraStrum = 'x4'): string {
   const label = name.replace(/\*/g, '');
   const shape = chordShape(name);
   const txt = lyric ? ` txt ${quoted(lyric)}` : '';
@@ -697,11 +697,17 @@ function chordBar(name: string, tuning: readonly number[], lyric = ''): string {
     .map((fret, i) => (fret === null ? null : fret + STANDARD_TUNING[i] - (tuning[i] ?? STANDARD_TUNING[i])))
     .map((fret, i) => (fret === null || fret < 0 ? null : `${fret}.${6 - i}`))
     .filter((n): n is string => n !== null);
-  return `:1 (${notes.join(' ')}){ch ${quoted(label)}${txt}} |`;
+  const chord = `(${notes.join(' ')})`;
+  // Four down strums per bar: the name and the words go on the first one.
+  if (strum === 'x4') return `:4 ${chord}{ch ${quoted(label)}${txt}} ${chord} ${chord} ${chord} |`;
+  return `:1 ${chord}{ch ${quoted(label)}${txt}} |`;
 }
 
+/** 'x4': four down strums per chord bar (default); 'x1': one strum per bar (easier). */
+export type CifraStrum = 'x4' | 'x1';
+
 /** Marks a tab generated with lyrics; older tabs are regenerated when opened. */
-export const CIFRA_TEX_MARK = '// tabbithop: letra 1';
+export const CIFRA_TEX_MARK = '// tabbithop: letra 2';
 
 /**
  * The words sung over each chord of a chord line: the lyric line right below it is cut at
@@ -732,10 +738,10 @@ export function lyricsForChords(chordLine: string, chordCount: number, lyricLine
 
 /**
  * alphaTex score for practice: one track with the tuning and capo of the sheet. Chord lines
- * become strummed whole-note bars; tab blocks become eighth-note bars. A section with chord
+ * become strummed bars (four strums, or one); tab blocks become eighth-note bars. A section with chord
  * lines followed by "Tab - <same name>" (or one that contains tab blocks) only keeps the tab.
  */
-export function cifraToAlphaTex(parsed: ParsedCifra, opts: { tempo?: number } = {}): string {
+export function cifraToAlphaTex(parsed: ParsedCifra, opts: { tempo?: number; strum?: CifraStrum } = {}): string {
   const tempo = Math.min(300, Math.max(20, Math.round(opts.tempo ?? 70)));
   const body: string[] = [];
   const sections = parsed.sections;
@@ -760,7 +766,7 @@ export function cifraToAlphaTex(parsed: ParsedCifra, opts: { tempo?: number } = 
         if (hasTabLines || replacedByTab) return;
         const next = section.lines[li + 1];
         const words = lyricsForChords(line.raw, line.chords.length, next?.kind === 'lyrics' ? next.raw : null);
-        line.chords.forEach((chord, ci) => emit(chordBar(chord, parsed.tuning, words[ci])));
+        line.chords.forEach((chord, ci) => emit(chordBar(chord, parsed.tuning, words[ci], opts.strum)));
       } else if (line.kind === 'tab') {
         for (const bar of tabBars(line.rows, line.repeat)) emit(bar);
       }

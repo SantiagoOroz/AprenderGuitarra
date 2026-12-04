@@ -66,7 +66,10 @@ export async function importCifra(input: CifraImportInput): Promise<number> {
     ? existing0.cifra?.version ?? 'facil'
     : input.version ?? 'facil';
   const tabParsed = version === 'facil' ? easyVersion(parsed).parsed : parsed;
-  const alphaTex = cifraToAlphaTex(tabParsed, { tempo: cifraTempo(input.builtinId ?? existing0?.cifra?.builtinId) });
+  const alphaTex = cifraToAlphaTex(tabParsed, {
+    tempo: cifraTempo(input.builtinId ?? existing0?.cifra?.builtinId),
+    strum: existing0?.cifra?.strum,
+  });
 
   const tabFile: SongFile = {
     role: 'tab',
@@ -81,6 +84,7 @@ export async function importCifra(input: CifraImportInput): Promise<number> {
     tuningName: parsed.tuningName,
     sourceUrl: url,
     version,
+    ...(existing0?.cifra?.strum ? { strum: existing0.cifra.strum } : {}),
     ...(input.builtinId ? { builtinId: input.builtinId } : {}),
   };
 
@@ -112,7 +116,11 @@ export async function importCifra(input: CifraImportInput): Promise<number> {
 }
 
 /** Replaces the stored tab of a chord-sheet song with the chosen version. Keeps the original text. */
-export async function setCifraVersion(songId: number, version: 'facil' | 'original'): Promise<void> {
+export async function setCifraVersion(
+  songId: number,
+  version: 'facil' | 'original',
+  strum?: 'x4' | 'x1',
+): Promise<void> {
   const rec = await getSong(songId);
   if (!rec || !rec.cifra) throw new Error('La canción no tiene cifra.');
   const title = rec.title.trim() || 'Sin título';
@@ -121,10 +129,10 @@ export async function setCifraVersion(songId: number, version: 'facil' | 'origin
   const tabFile: SongFile = {
     role: 'tab',
     name: `${safeFileName(title)}.atex`,
-    blob: new Blob([cifraToAlphaTex(tab, { tempo: cifraTempo(rec.cifra.builtinId) })], { type: 'text/plain' }),
+    blob: new Blob([cifraToAlphaTex(tab, { tempo: cifraTempo(rec.cifra.builtinId), strum: strum ?? rec.cifra.strum })], { type: 'text/plain' }),
   };
   const others = rec.files.filter((f) => !(f.role === 'tab' && /\.(atex|alphatex)$/i.test(f.name)));
-  await saveSong({ ...rec, files: [tabFile, ...others], cifra: { ...rec.cifra, version } });
+  await saveSong({ ...rec, files: [tabFile, ...others], cifra: { ...rec.cifra, version, strum: strum ?? rec.cifra.strum } });
 }
 
 export interface CifraVersionData {
