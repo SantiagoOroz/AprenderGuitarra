@@ -28,8 +28,8 @@ Cómo dejar la letra de una canción incluida sincronizada, sílaba por sílaba,
 
 ## Errores conocidos en Fuego
 
-- **Entre «…mintiendo» y «Algo…» la app no muestra el silencio.** Cada verso se alinea por separado y la duración de cada palabra se recorta. Luego la frase siguiente se muestra desde antes de que empiece a cantarse, así que el hueco real de la grabación desaparece. Corrección: no recortar el final de la última palabra de la frase al siguiente inicio, y empezar el deslizamiento solo cuando la frase anterior ya terminó.
-- **Entre «…perro» y «Puede…» (primera vez) pasa lo mismo.** La grabación tiene una pausa de unos 2 s después de «perro». Hay que respetarla y no llenar el hueco.
+- **En la primera Parte, entre el tercer verso y el cuarto, la app no muestra el silencio de la grabación.** Cada verso se alinea por separado y la duración de cada palabra se recorta. Luego la frase siguiente se muestra desde antes de que empiece a cantarse, así que el hueco real desaparece. Corrección: no recortar el final de la última palabra de la frase al siguiente inicio, y empezar el deslizamiento solo cuando la frase anterior ya terminó.
+- **En la primera vez de la Primera Parte, entre el verso del compás 18 y el siguiente, pasa lo mismo.** La grabación tiene una pausa de unos 2 s. Hay que respetarla y no llenar el hueco.
 - **Los estribillos («Fuego», «Estamos enfermos», «Perdónennos») salen de una plantilla**, no de la transcripción. Revísalos cuando la pauta de la grabación cambie.
 
 ## Idea general
