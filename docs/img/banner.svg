@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-label="TabbitHop: learn your songs, one little hop at a time">
+  <defs>
+    <radialGradient id="g1" cx="18%" cy="20%" r="70%"><stop offset="0" stop-color="#5B3DF5" stop-opacity=".75"/><stop offset="1" stop-color="#5B3DF5" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g2" cx="92%" cy="100%" r="60%"><stop offset="0" stop-color="#FF7A2F" stop-opacity=".55"/><stop offset="1" stop-color="#FF7A2F" stop-opacity="0"/></radialGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#121a42"/><stop offset="1" stop-color="#070b1a"/></linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="1280" height="420" rx="28" fill="url(#bg)"/>
+  <rect width="1280" height="420" rx="28" fill="url(#g1)"/><rect width="1280" height="420" rx="28" fill="url(#g2)"/>
+  <g stroke="#FFD9BF" stroke-linecap="round" fill="none" opacity=".35">
+    <path d="M0 150H1280" stroke-width="1.5"/><path d="M0 182H1280" stroke-width="1.8"/><path d="M0 214H1280" stroke-width="2.2"/>
+    <path d="M0 246H1280" stroke-width="2.6"/><path d="M0 278H1280" stroke-width="3"/><path d="M0 310H1280" stroke-width="3.4"/>
+  </g>
+  <g transform="translate(140 40) scale(5.2)" filter="url(#glow)">
+    <rect x="18.5" y="2" width="10" height="27" rx="5" fill="#FF7A2F" transform="rotate(-12 23.5 27)"/>
+    <rect x="35.5" y="2" width="10" height="27" rx="5" fill="#FF7A2F" transform="rotate(12 40.5 27)"/>
+    <rect x="21" y="7" width="5" height="17" rx="2.5" fill="#FFB38A" transform="rotate(-12 23.5 27)"/>
+    <rect x="38" y="7" width="5" height="17" rx="2.5" fill="#FFB38A" transform="rotate(12 40.5 27)"/>
+    <path d="M32 22 C46 22 55 29 55 38 C55 49 43 58 32 62 C21 58 9 49 9 38 C9 29 18 22 32 22 Z" fill="#FFF7EC"/>
+    <g stroke="#E3D2BC" stroke-width="1"><line x1="12" y1="33" x2="52" y2="33"/><line x1="10.5" y1="39" x2="53.5" y2="39"/><line x1="12" y1="45" x2="52" y2="45"/></g>
+    <circle cx="24.5" cy="37" r="3" fill="#1E2A4A"/><circle cx="39.5" cy="37" r="3" fill="#1E2A4A"/><circle cx="25.4" cy="36" r="1" fill="#fff"/><circle cx="40.4" cy="36" r="1" fill="#fff"/>
+    <path d="M29 45 Q32 48 35 45" fill="none" stroke="#1E2A4A" stroke-width="2" stroke-linecap="round"/><ellipse cx="32" cy="42.5" rx="2.6" ry="1.8" fill="#FF7A2F"/>
+  </g>
+  <text x="520" y="228" font-family="'Trebuchet MS','Segoe UI',Verdana,sans-serif" font-weight="800" font-size="116" fill="#FFF7EC" letter-spacing="-4">Tabbit</text>
+  <rect x="925" y="132" width="262" height="124" rx="34" fill="#B8470F"/><rect x="925" y="124" width="262" height="124" rx="34" fill="#FF7A2F"/>
+  <text x="1056" y="228" text-anchor="middle" font-family="'Trebuchet MS','Segoe UI',Verdana,sans-serif" font-weight="800" font-size="116" fill="#101830" letter-spacing="-4">Hop</text>
+  <text x="522" y="318" font-family="'Trebuchet MS','Segoe UI',Verdana,sans-serif" font-weight="600" font-size="36" fill="#FFD9BF" letter-spacing="1">Learn your songs. <tspan fill="#FF7A2F">One little hop</tspan> at a time.</text>
+  <text x="522" y="362" font-family="Verdana,sans-serif" font-size="22" fill="#8a99c4">A free guitar coach that listens to you play, right in your browser.</text>
+</svg>

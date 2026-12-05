@@ -1,3 +1,4 @@
 build/
-*.png
 *.mp4
+assets/slayhacks-logo.png
+__pycache__/

@@ -20,7 +20,7 @@ Practicá tus propias canciones en la guitarra: la app te dice en qué compás t
 ## Demo
 - Link: [completar]
 - Cómo probarla: [pasos, sin necesidad de registro]
-- Video (2 min): `hackaton/video/TabbitHop-SlayHacks.mp4` (falta subirlo a YouTube y poner el link)
+- Video (2:27, en inglés, con música original): `hackaton/video/TabbitHop-SlayHacks.mp4` (falta subirlo a YouTube y poner el link)
 
 ## Capturas
 - [completar: 3 capturas de la app]

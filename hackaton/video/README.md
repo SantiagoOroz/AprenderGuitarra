@@ -1,23 +1,28 @@
-# Vídeo de la demo (Slay Hacks 2026)
+# Demo video (2:27, English)
 
-`TabbitHop-SlayHacks.mp4` (2:00, 1920×1080, no se sube al repo: subirlo a YouTube o Devpost).
+`TabbitHop-SlayHacks.mp4` is generated and not committed (see `.gitignore`). Everything that makes it lives in `src/`.
 
-Es la app real manejada por Playwright, con voz en off (Microsoft Edge TTS, `es-AR-TomasNeural`).
-**Simulado:** en el modo Espera, la "guitarra" es un sonido sintetizado que se entrega a la app
-como si fuera el micrófono (`fake_guitar.js`). Lo dice el cartel final del vídeo.
+**What is real and what is simulated**
+- The app footage is the real app driven by Playwright, with an on-screen cursor and captions.
+- In Wait Mode the "guitar" is a synthesized sound delivered to the app as the microphone (`fake_guitar.js`). The closing card of the video says so.
+- Narration: Microsoft Edge TTS (`en-US-AndrewNeural`). Music: an original track synthesized by `src/music.py` (Karplus-Strong guitar over a C, G, Am, F progression). No samples and no third-party music.
+- The numbers in the open-source scene come from the app's own verification export.
 
-## Guion
-El texto de cada parte está en `guion.json` (sirve también para narrarlo en vivo).
+## Rebuild
 
-## Regenerarlo
-Con la app corriendo (`npm run dev` en `app/`) y un perfil de navegador nuevo:
+Needs Python 3.11+ with `playwright`, `edge-tts`, `numpy`, `scipy`, `pillow`; Chrome; and an ffmpeg with libx264 (`winget install Gyan.FFmpeg`).
+The Slay Hacks logo is not stored in the repo: download the event thumbnail from the Devpost page to `assets/slayhacks-logo.png`.
 
 ```powershell
-$perfil = "$env:TEMP\tabbithop-demo"
-python seed.py http://localhost:5173/ $perfil    # agrega canciones incluidas
-python seed2.py $perfil http://localhost:5173/  # dos intentos en modo Espera (datos para Hoy y Progreso)
-python tts.py                                    # voz en off -> build/*.mp3
-python record.py $perfil http://localhost:5173/  # graba la app -> build/frames
-python assemble.py                               # arma el MP4 (necesita un ffmpeg con libx264)
+cd app; npm run dev                                            # app on http://localhost:5174
+cd ..\hackaton\video\src
+$p = "$env:TEMP\tabbithop-demo"
+python seed_progress.py $p http://localhost:5174/              # needs a profile that already has songs and attempts
+python tts.py                                                  # narration -> build/*.mp3
+python render_mg.py intro                                      # motion graphics: intro slay problem tech oss outro (and `badge`)
+python record2.py $p http://localhost:5174/                    # app in use -> build/app
+python music.py                                                # soundtrack + voice mix -> build/mix.wav
+python assemble.py                                             # -> ../TabbitHop-SlayHacks.mp4
 ```
 
+`script.json` holds the narration; scene timings are in `music.py` (`ORDER`).
